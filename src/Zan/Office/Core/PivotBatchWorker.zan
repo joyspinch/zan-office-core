@@ -4,6 +4,7 @@ using System.Threading;
 namespace Zan.Office.Core;
 
 // 一个作业只允许一批在途，下一批由工作表所属线程准备。空闲线程不保留上批委托。
+[ThreadSafe]
 internal class PivotBatchWorker {
     private Semaphore request;
     private Semaphore waiter;
