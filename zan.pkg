@@ -5,8 +5,9 @@ description = "Headless Office document core for Zan: sparse workbook/sheet/cell
 author = "Zan Team"
 license = "MIT"
 catalog = "Zan.Office.Core"
+capabilities = ["File", "Native"]
 
 [dependencies]
-Zan.IO = "^1.0.0"
-Zan.Security = "^1.0.0"
-Zan.Xml = "^1.0.0"
+Zan.IO = { version = "^1.0.0", source = "github:joyspinch/zan-io#main" }
+Zan.Security = { version = "^1.0.0", source = "github:joyspinch/zan-security#main" }
+Zan.Xml = { version = "^1.0.0", source = "github:joyspinch/zan-xml#main" }
