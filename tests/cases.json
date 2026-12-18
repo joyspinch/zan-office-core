@@ -1,0 +1,7 @@
+{
+  "office_doc_round21": {
+    "arc": true,
+    "out": "tests/conformance/office_doc_round21.out",
+    "src": "tests/conformance/office_doc_round21.zan"
+  }
+}
