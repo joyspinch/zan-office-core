@@ -114,6 +114,7 @@ public static class OoxmlAgileCrypto {
         if (key != null) {
             if (key.Length > blockSize) {
                 byte[] hk = OoxmlAgileCrypto.ComputeHash(a, key, key.Length);
+                if (hk == null) { return null; }
                 for (int i = 0; i < dlen && i < hk.Length; i = i + 1) { k0[i] = hk[i]; }
             } else {
                 for (int i = 0; i < key.Length; i = i + 1) { k0[i] = key[i]; }
