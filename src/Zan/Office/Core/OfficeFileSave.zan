@@ -82,7 +82,7 @@ public class OfficeFileVersion {
         if (this.path != OfficeFileVersion.Normalize(target)) { return; }
         if (this.digest != null && File.Exists(target) && File.GetSize64(target) == this.fileSize) {
             byte[] actual = Sha256.HashFile(target);
-            if (actual.Length == this.digest.Length && NativeMemory.SequenceEqual((nint)actual, (nint)this.digest, actual.Length)) { return; }
+            if (actual.Length == this.digest.Length && Buffer.SequenceEqual(actual, 0, this.digest, 0, actual.Length)) { return; }
         }
         throw new IOException("原文件已被外部修改或移除。请另存为，或重新打开原文件。");
     }
