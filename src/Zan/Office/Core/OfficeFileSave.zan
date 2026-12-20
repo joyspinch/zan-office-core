@@ -128,8 +128,11 @@ public class OfficeEditLock {
         if (h == 0L) {
             if (File.Exists(ip)) {
                 try {
-                    string raw = File.ReadAllText(ip);
-                    if (raw != null && raw.Trim() != "") { holderDesc = raw.Trim(); }
+                    long sz = File.GetSize64(ip);
+                    if (sz >= 0L && sz <= 65536L) {
+                        string raw = File.ReadAllText(ip);
+                        if (raw != null && raw.Trim() != "") { holderDesc = raw.Trim(); }
+                    }
                 } catch (Exception) { /* best-effort: ignore optional file/probe read failure */ }
             }
             if (holderDesc == "") { holderDesc = "另一进程正在编辑此文件"; }
