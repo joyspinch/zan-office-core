@@ -41,9 +41,8 @@ public class StructuralOps {
     public static bool HasRowsInTail(Sheet sheet, int count) {
         if (sheet == null || count < 1) { return false; }
         int cutoff = Sheet.MaxRows - count;
-        List<int> all = sheet.rows.Keys;
-        for (int i = 0; i < all.Count; i = i + 1) {
-            if (all[i] >= cutoff) { return true; }
+        foreach (int k in sheet.rows) {
+            if (k >= cutoff) { return true; }
         }
         return false;
     }
@@ -52,15 +51,13 @@ public class StructuralOps {
     public static bool HasColsInTail(Sheet sheet, int count) {
         if (sheet == null || count < 1) { return false; }
         int cutoff = Sheet.MaxCols - count;
-        List<int> colKeys = sheet.cols.Keys;
-        for (int i = 0; i < colKeys.Count; i = i + 1) {
-            if (colKeys[i] >= cutoff) { return true; }
+        foreach (int ck in sheet.cols) {
+            if (ck >= cutoff) { return true; }
         }
-        List<int> rowKeys = sheet.rows.Keys;
         List<int> cKeys = new List<int>();
-        for (int i = 0; i < rowKeys.Count; i = i + 1) {
+        foreach (int rk in sheet.rows) {
             Row r = null;
-            if (!sheet.rows.TryGetValue(rowKeys[i], out r) || r == null) { continue; }
+            if (!sheet.rows.TryGetValue(rk, out r) || r == null) { continue; }
             r.CopyColumnIndexes(cKeys);
             for (int j = 0; j < cKeys.Count; j = j + 1) {
                 if (cKeys[j] >= cutoff) { return true; }
@@ -76,13 +73,11 @@ public class StructuralOps {
     public static void ShiftRows(Sheet sheet, int threshold, int delta) {
         List<int> keys = new List<int>();
         List<Row> moved = new List<Row>();
-        List<int> all = sheet.rows.Keys;
-        for (int i = 0; i < all.Count; i = i + 1) {
-            int k = all[i];
+        foreach (int k in sheet.rows) {
             if (k >= threshold) {
-                keys.Add(k);
                 Row r = null;
-                if (sheet.rows.TryGetValue(k, out r)) {
+                if (sheet.rows.TryGetValue(k, out r) && r != null) {
+                    keys.Add(k);
                     moved.Add(r);
                 }
             }
@@ -107,12 +102,10 @@ public class StructuralOps {
     public static List<Row> TakeRows(Sheet sheet, int rowIndex, int count) {
         List<Row> taken = new List<Row>();
         int last = rowIndex + count - 1;
-        List<int> all = sheet.rows.Keys;
-        for (int i = 0; i < all.Count; i = i + 1) {
-            int k = all[i];
+        foreach (int k in sheet.rows) {
             if (k >= rowIndex && k <= last) {
                 Row r = null;
-                if (sheet.rows.TryGetValue(k, out r)) {
+                if (sheet.rows.TryGetValue(k, out r) && r != null) {
                     taken.Add(r);
                 }
             }
@@ -180,22 +173,19 @@ public class StructuralOps {
     public static void ShiftColumns(Sheet sheet, int threshold, int delta) {
         List<int> keys = new List<int>();
         List<Cell> cellBuffer = new List<Cell>();
-        List<int> rowKeys = sheet.rows.Keys;
-        for (int i = 0; i < rowKeys.Count; i = i + 1) {
+        foreach (int rk in sheet.rows) {
             Row r = null;
-            if (sheet.rows.TryGetValue(rowKeys[i], out r)) {
+            if (sheet.rows.TryGetValue(rk, out r) && r != null) {
                 StructuralOps.ShiftRowCells(r, threshold, delta, keys, cellBuffer);
             }
         }
         List<int> colKeys = new List<int>();
         List<Column> moved = new List<Column>();
-        List<int> allCols = sheet.cols.Keys;
-        for (int i = 0; i < allCols.Count; i = i + 1) {
-            int k = allCols[i];
+        foreach (int k in sheet.cols) {
             if (k >= threshold) {
-                colKeys.Add(k);
                 Column c = null;
-                if (sheet.cols.TryGetValue(k, out c)) {
+                if (sheet.cols.TryGetValue(k, out c) && c != null) {
+                    colKeys.Add(k);
                     moved.Add(c);
                 }
             }
@@ -218,18 +208,17 @@ public class StructuralOps {
     // 撤销时按位置原样放回）。
     public static void TakeCells(Sheet sheet, int colIndex, int count, List<long> outKeys, List<Cell> outCells) {
         int last = colIndex + count - 1;
-        List<int> rowKeys = sheet.rows.Keys;
         List<int> colKeys = new List<int>();
-        for (int i = 0; i < rowKeys.Count; i = i + 1) {
+        foreach (int rk in sheet.rows) {
             Row r = null;
-            if (!sheet.rows.TryGetValue(rowKeys[i], out r)) { continue; }
+            if (!sheet.rows.TryGetValue(rk, out r) || r == null) { continue; }
             r.CopyColumnIndexes(colKeys);
             for (int j = 0; j < colKeys.Count; j = j + 1) {
                 int k = colKeys[j];
                 if (k < colIndex || k > last) { continue; }
                 Cell c = null;
                 if (r.TryGetCell(k, out c)) {
-                    outKeys.Add(StructuralOps.PackRC(rowKeys[i], k));
+                    outKeys.Add(StructuralOps.PackRC(rk, k));
                     outCells.Add(c);
                     r.RemoveCell(k);
                 }
@@ -257,12 +246,10 @@ public class StructuralOps {
     public static List<Column> TakeColRecords(Sheet sheet, int colIndex, int count) {
         List<Column> taken = new List<Column>();
         int last = colIndex + count - 1;
-        List<int> all = sheet.cols.Keys;
-        for (int i = 0; i < all.Count; i = i + 1) {
-            int k = all[i];
+        foreach (int k in sheet.cols) {
             if (k >= colIndex && k <= last) {
                 Column c = null;
-                if (sheet.cols.TryGetValue(k, out c)) {
+                if (sheet.cols.TryGetValue(k, out c) && c != null) {
                     taken.Add(c);
                 }
             }
@@ -292,13 +279,12 @@ public class StructuralOps {
 
     // 结构位移后回收"空壳行"（无单元格且无行级属性）——维持稀疏不变量。
     public static void PruneEmptyRows(Sheet sheet) {
-        List<int> rowKeys = sheet.rows.Keys;
         List<int> dead = new List<int>();
-        for (int i = 0; i < rowKeys.Count; i = i + 1) {
+        foreach (int rk in sheet.rows) {
             Row r = null;
-            if (!sheet.rows.TryGetValue(rowKeys[i], out r)) { continue; }
+            if (!sheet.rows.TryGetValue(rk, out r) || r == null) { continue; }
             if (r.IsEmpty() && !r.customHeight && !r.hidden && r.styleId == 0) {
-                dead.Add(rowKeys[i]);
+                dead.Add(rk);
             }
         }
         for (int i = 0; i < dead.Count; i = i + 1) {
@@ -416,15 +402,14 @@ public class StructuralOps {
         bool isRow, bool isInsert, int at, int count) {
         List<FormulaSnapshot> snaps = new List<FormulaSnapshot>();
         if (doc == null || targetSheet == null) { return snaps; }
+        List<int> ckeys = new List<int>();
         for (int i = 0; i < doc.SheetCount; i = i + 1) {
             Sheet s = doc.SheetAt(i);
             if (s == null) { continue; }
             bool onTarget = s.id == targetSheet.id;
-            List<int> rkeys = s.rows.Keys;
-            List<int> ckeys = new List<int>();
-            for (int r = 0; r < rkeys.Count; r = r + 1) {
+            foreach (int rk in s.rows) {
                 Row rowObj = null;
-                if (!s.rows.TryGetValue(rkeys[r], out rowObj) || rowObj == null) { continue; }
+                if (!s.rows.TryGetValue(rk, out rowObj) || rowObj == null) { continue; }
                 rowObj.CopyColumnIndexes(ckeys);
                 for (int c = 0; c < ckeys.Count; c = c + 1) {
                     int colIdx = ckeys[c];
@@ -510,10 +495,9 @@ public class StructuralOps {
     public static Dictionary<long, string> CopyLongStringDict(Dictionary<long, string> src) {
         Dictionary<long, string> copy = new Dictionary<long, string>();
         if (src == null) { return copy; }
-        List<long> keys = src.Keys;
-        for (int i = 0; i < keys.Count; i = i + 1) {
+        foreach (long k in src) {
             string v = "";
-            if (src.TryGetValue(keys[i], out v)) { copy.Add(keys[i], v); }
+            if (src.TryGetValue(k, out v)) { copy.Add(k, v); }
         }
         return copy;
     }
@@ -777,24 +761,23 @@ public class StructuralOps {
                 RangeRef nr = StructuralRefShift.AdjustRangeDelete(cf.range, isRow, at, count, out mainSurv, out ch);
                 if (ch) { cfChanged = true; }
                 List<RangeRef> keptEx = new List<RangeRef>();
+                bool hasPromoted = mainSurv;
+                RangeRef promoted = nr;
                 for (int k = 0; k < cf.extraRanges.Count; k = k + 1) {
                     bool exSurv = true;
                     bool ech = false;
                     RangeRef er = StructuralRefShift.AdjustRangeDelete(cf.extraRanges[k], isRow, at, count, out exSurv, out ech);
                     if (ech) { cfChanged = true; }
-                    if (exSurv) { keptEx.Add(er); }
-                }
-                if (!mainSurv) {
-                    if (keptEx.Count == 0) {
-                        cfChanged = true;
-                        continue;
+                    if (exSurv) {
+                        if (!hasPromoted) { promoted = er; hasPromoted = true; cfChanged = true; }
+                        else { keptEx.Add(er); }
                     }
-                    cf.range = keptEx[0];
-                    keptEx.RemoveAt(0);
-                    cfChanged = true;
-                } else {
-                    cf.range = nr;
                 }
+                if (!hasPromoted) {
+                    cfChanged = true;
+                    continue;
+                }
+                cf.range = promoted;
                 cf.extraRanges = keptEx;
                 if (cf.kind == CondRuleKind.CellIs || cf.kind == CondRuleKind.Formula) {
                     if (cf.val1 != null && cf.val1.Length > 0) {
@@ -826,24 +809,23 @@ public class StructuralOps {
                 RangeRef nr = StructuralRefShift.AdjustRangeDelete(dv.range, isRow, at, count, out mainSurv, out ch);
                 if (ch) { dvChanged = true; }
                 List<RangeRef> keptEx = new List<RangeRef>();
+                bool hasPromoted = mainSurv;
+                RangeRef promoted = nr;
                 for (int k = 0; k < dv.extraRanges.Count; k = k + 1) {
                     bool exSurv = true;
                     bool ech = false;
                     RangeRef er = StructuralRefShift.AdjustRangeDelete(dv.extraRanges[k], isRow, at, count, out exSurv, out ech);
                     if (ech) { dvChanged = true; }
-                    if (exSurv) { keptEx.Add(er); }
-                }
-                if (!mainSurv) {
-                    if (keptEx.Count == 0) {
-                        dvChanged = true;
-                        continue;
+                    if (exSurv) {
+                        if (!hasPromoted) { promoted = er; hasPromoted = true; dvChanged = true; }
+                        else { keptEx.Add(er); }
                     }
-                    dv.range = keptEx[0];
-                    keptEx.RemoveAt(0);
-                    dvChanged = true;
-                } else {
-                    dv.range = nr;
                 }
+                if (!hasPromoted) {
+                    dvChanged = true;
+                    continue;
+                }
+                dv.range = promoted;
                 dv.extraRanges = keptEx;
                 bool isList = dv.kind == ValidationKind.List;
                 string nf1 = StructuralOps.ShiftValidationFormula(dv.formula1, sheet.name, isList, isRow, false, at, count);
@@ -1163,33 +1145,30 @@ public class StructuralOps {
             snap.freezeRows = sheet.freezeRows;
             snap.freezeCols = sheet.freezeCols;
             if (sheet.richTextRuns != null) {
-                List<long> rks = sheet.richTextRuns.Keys;
-                for (int i = 0; i < rks.Count; i = i + 1) {
+                foreach (long rk in sheet.richTextRuns) {
                     List<CellRichRun> runs = null;
-                    if (sheet.richTextRuns.TryGetValue(rks[i], out runs) && runs != null) {
-                        List<CellRichRun> cloned = new List<CellRichRun>();
+                    if (sheet.richTextRuns.TryGetValue(rk, out runs) && runs != null) {
+                        List<CellRichRun> cloned = new List<CellRichRun>(runs.Count);
                         for (int j = 0; j < runs.Count; j = j + 1) {
                             if (runs[j] != null) { cloned.Add(runs[j].Clone()); }
                         }
-                        snap.richTextRuns[rks[i]] = cloned;
+                        snap.richTextRuns[rk] = cloned;
                     }
                 }
             }
             if (sheet.spillRanges != null) {
-                List<long> sks = sheet.spillRanges.Keys;
-                for (int i = 0; i < sks.Count; i = i + 1) {
+                foreach (long sk in sheet.spillRanges) {
                     RangeRef sr;
-                    if (sheet.spillRanges.TryGetValue(sks[i], out sr)) {
-                        snap.spillRanges[sks[i]] = sr;
+                    if (sheet.spillRanges.TryGetValue(sk, out sr)) {
+                        snap.spillRanges[sk] = sr;
                     }
                 }
             }
             if (sheet.spillOwners != null) {
-                List<long> oks = sheet.spillOwners.Keys;
-                for (int i = 0; i < oks.Count; i = i + 1) {
+                foreach (long ok in sheet.spillOwners) {
                     long ov = 0L;
-                    if (sheet.spillOwners.TryGetValue(oks[i], out ov)) {
-                        snap.spillOwners[oks[i]] = ov;
+                    if (sheet.spillOwners.TryGetValue(ok, out ov)) {
+                        snap.spillOwners[ok] = ov;
                     }
                 }
             }
@@ -1495,35 +1474,34 @@ public class StructuralOps {
         }
     }
 
+    private static bool TryShiftCoord(ref int r, ref int c, bool isRow, bool isInsert, int at, int last, int count) {
+        if (isRow) {
+            if (isInsert) {
+                if (r >= at) { r = r + count; }
+                return r < Sheet.MaxRows;
+            }
+            if (r >= at && r <= last) { return false; }
+            if (r > last) { r = r - count; }
+            return true;
+        }
+        if (isInsert) {
+            if (c >= at) { c = c + count; }
+            return c < Sheet.MaxCols;
+        }
+        if (c >= at && c <= last) { return false; }
+        if (c > last) { c = c - count; }
+        return true;
+    }
+
     private static void ShiftSpillMeta(Sheet sheet, bool isRow, bool isInsert, int at, int count) {
         if (sheet == null || sheet.spillRanges == null || sheet.spillRanges.Count == 0) { return; }
         int last = at + count - 1;
         Dictionary<long, RangeRef> nextRanges = new Dictionary<long, RangeRef>();
         Dictionary<long, long> nextOwners = new Dictionary<long, long>();
-        List<long> oKeys = sheet.spillRanges.Keys;
-        for (int i = 0; i < oKeys.Count; i = i + 1) {
-            long ok = oKeys[i];
-            int orow = Sheet.UnpackCellRow(ok);
-            int ocol = Sheet.UnpackCellCol(ok);
-            int nr = orow;
-            int nc = ocol;
-            if (isRow) {
-                if (isInsert) {
-                    if (orow >= at) { nr = orow + count; }
-                    if (nr >= Sheet.MaxRows) { continue; }
-                } else {
-                    if (orow >= at && orow <= last) { continue; }
-                    if (orow > last) { nr = orow - count; }
-                }
-            } else {
-                if (isInsert) {
-                    if (ocol >= at) { nc = ocol + count; }
-                    if (nc >= Sheet.MaxCols) { continue; }
-                } else {
-                    if (ocol >= at && ocol <= last) { continue; }
-                    if (ocol > last) { nc = ocol - count; }
-                }
-            }
+        foreach (long ok in sheet.spillRanges) {
+            int nr = Sheet.UnpackCellRow(ok);
+            int nc = Sheet.UnpackCellCol(ok);
+            if (!StructuralOps.TryShiftCoord(ref nr, ref nc, isRow, isInsert, at, last, count)) { continue; }
             RangeRef oldRng;
             if (!sheet.spillRanges.TryGetValue(ok, out oldRng)) { continue; }
             RangeRef newRng = oldRng;
@@ -1556,28 +1534,10 @@ public class StructuralOps {
         if (sheet.richTextRaw != null && sheet.richTextRaw.Count > 0) {
             Dictionary<long, string> nextRaw = new Dictionary<long, string>();
             Dictionary<long, string> nextPlain = new Dictionary<long, string>();
-            List<long> keys = sheet.richTextRaw.Keys;
-            for (int i = 0; i < keys.Count; i = i + 1) {
-                long k = keys[i];
+            foreach (long k in sheet.richTextRaw) {
                 int r = StructuralOps.UnpackRow(k);
                 int c = StructuralOps.UnpackCol(k);
-                if (isRow) {
-                    if (isInsert) {
-                        if (r >= at) { r = r + count; }
-                        if (r >= Sheet.MaxRows) { continue; }
-                    } else {
-                        if (r >= at && r <= last) { continue; }
-                        if (r > last) { r = r - count; }
-                    }
-                } else {
-                    if (isInsert) {
-                        if (c >= at) { c = c + count; }
-                        if (c >= Sheet.MaxCols) { continue; }
-                    } else {
-                        if (c >= at && c <= last) { continue; }
-                        if (c > last) { c = c - count; }
-                    }
-                }
+                if (!StructuralOps.TryShiftCoord(ref r, ref c, isRow, isInsert, at, last, count)) { continue; }
                 long nk = StructuralOps.PackRC(r, c);
                 string raw = "";
                 if (sheet.richTextRaw.TryGetValue(k, out raw)) { nextRaw[nk] = raw; }
@@ -1591,28 +1551,10 @@ public class StructuralOps {
         }
         if (sheet.richTextRuns != null && sheet.richTextRuns.Count > 0) {
             Dictionary<long, List<CellRichRun>> nextRuns = new Dictionary<long, List<CellRichRun>>();
-            List<long> rKeys = sheet.richTextRuns.Keys;
-            for (int i = 0; i < rKeys.Count; i = i + 1) {
-                long k = rKeys[i];
+            foreach (long k in sheet.richTextRuns) {
                 int r = StructuralOps.UnpackRow(k);
                 int c = StructuralOps.UnpackCol(k);
-                if (isRow) {
-                    if (isInsert) {
-                        if (r >= at) { r = r + count; }
-                        if (r >= Sheet.MaxRows) { continue; }
-                    } else {
-                        if (r >= at && r <= last) { continue; }
-                        if (r > last) { r = r - count; }
-                    }
-                } else {
-                    if (isInsert) {
-                        if (c >= at) { c = c + count; }
-                        if (c >= Sheet.MaxCols) { continue; }
-                    } else {
-                        if (c >= at && c <= last) { continue; }
-                        if (c > last) { c = c - count; }
-                    }
-                }
+                if (!StructuralOps.TryShiftCoord(ref r, ref c, isRow, isInsert, at, last, count)) { continue; }
                 List<CellRichRun> runs = null;
                 if (sheet.richTextRuns.TryGetValue(k, out runs) && runs != null) {
                     nextRuns[StructuralOps.PackRC(r, c)] = runs;

@@ -417,10 +417,8 @@ public class CondFormatRule {
         int cMax = n.maxCol < sheet.maxCol ? n.maxCol : sheet.maxCol;
         if (rMax < n.minRow || cMax < n.minCol) { return; }
         // 稀疏遍历已存在行列键，避免整列/整行条件格式在空白区做 O(R*C) 扫描。
-        List<int> rKeys = sheet.rows.Keys;
         List<int> cKeys = new List<int>();
-        for (int ri = 0; ri < rKeys.Count; ri = ri + 1) {
-            int r = rKeys[ri];
+        foreach (int r in sheet.rows) {
             if (r < n.minRow || r > rMax) { continue; }
             Row rowObj = null;
             if (!sheet.rows.TryGetValue(r, out rowObj) || rowObj == null) { continue; }
@@ -512,7 +510,7 @@ public class CondFormatRule {
                 }
             }
             if (b == 61 || b == 62 || b == 60) {
-                opPos = i; opStr = t.Substring(i, 1); break;
+                opPos = i; opStr = b == 61 ? "=" : (b == 62 ? ">" : "<"); break;
             }
         }
         if (opPos > 0) {
@@ -732,10 +730,8 @@ public class CondFormatRule {
         int cMax = n.maxCol < sheet.maxCol ? n.maxCol : sheet.maxCol;
         if (rMax < n.minRow || cMax < n.minCol) { return; }
         if (rMax - n.minRow + 1 > 256) {
-            List<int> rKeys = sheet.rows.Keys;
             List<int> cKeys = new List<int>();
-            for (int ri = 0; ri < rKeys.Count; ri = ri + 1) {
-                int rIdx = rKeys[ri];
+            foreach (int rIdx in sheet.rows) {
                 if (rIdx < n.minRow || rIdx > rMax) { continue; }
                 Row row = null;
                 if (!sheet.rows.TryGetValue(rIdx, out row) || row == null) { continue; }
@@ -1429,13 +1425,7 @@ public class SheetProtection {
         }
         hash = ((hash >> 14) & 1) | ((hash << 1) & 0x7FFF);
         hash = hash ^ n ^ 0xCE4B;
-        string hex = "0123456789ABCDEF";
-        string s = "";
-        s = s + hex.Substring((hash >> 12) & 15, 1);
-        s = s + hex.Substring((hash >> 8) & 15, 1);
-        s = s + hex.Substring((hash >> 4) & 15, 1);
-        s = s + hex.Substring(hash & 15, 1);
-        return s;
+        return Argb.Hex4(hash);
     }
 
     public void SetPassword(string password) {

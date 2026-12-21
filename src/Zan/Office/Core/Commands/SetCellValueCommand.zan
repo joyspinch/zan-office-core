@@ -105,9 +105,7 @@ public class SetCellStyleCommand : DocumentCommand {
         if (this.styleId == 0 && area > 4096L) {
             // 清除样式在大区域走稀疏键遍历，避免 O(R*C) 扫描空白区。
             List<int> rKeys = new List<int>();
-            List<int> allRows = sheet.rows.Keys;
-            for (int ri = 0; ri < allRows.Count; ri = ri + 1) {
-                int rIdx = allRows[ri];
+            foreach (int rIdx in sheet.rows) {
                 if (rIdx >= this.range.minRow && rIdx <= this.range.maxRow) { rKeys.Add(rIdx); }
             }
             List<int> cKeys = new List<int>();
@@ -150,11 +148,10 @@ public class SetCellStyleCommand : DocumentCommand {
     public override void Undo(Workbook doc) {
         Sheet sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return; }
-        List<long> keys = this.oldStyles.Keys;
-        for (int i = 0; i < keys.Count; i = i + 1) {
+        foreach (long k in this.oldStyles) {
             int oldId = 0;
-            if (this.oldStyles.TryGetValue(keys[i], out oldId)) {
-                sheet.SetCellStyleCore(StructuralOps.UnpackRow(keys[i]), StructuralOps.UnpackCol(keys[i]), oldId);
+            if (this.oldStyles.TryGetValue(k, out oldId)) {
+                sheet.SetCellStyleCore(StructuralOps.UnpackRow(k), StructuralOps.UnpackCol(k), oldId);
             }
         }
     }

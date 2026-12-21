@@ -552,10 +552,9 @@ public class Sheet : PivotInput {
     // 单元格记录总数（稀疏度观察用）。
     public long CellCount() {
         long n = 0;
-        List<int> rowKeys = this.rows.Keys;
-        for (int i = 0; i < rowKeys.Count; i = i + 1) {
+        foreach (int rk in this.rows) {
             Row r = null;
-            if (this.rows.TryGetValue(rowKeys[i], out r)) {
+            if (this.rows.TryGetValue(rk, out r) && r != null) {
                 n = n + r.CellCount;
             }
         }

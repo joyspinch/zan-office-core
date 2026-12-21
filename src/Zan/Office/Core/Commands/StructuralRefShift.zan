@@ -107,7 +107,7 @@ public static class StructuralRefShift {
                 i = StructuralRefShift.ShiftRowUnitOrNumber(formulaText, i, sb, isOnTargetSheet, isRow, isInsert, at, count);
                 continue;
             }
-            sb.Append(formulaText.Substring(i, 1));
+            sb.Append(new StringView((nint)formulaText + (nint)i, 1));
             i = i + 1;
         }
         return sb.ToString();
@@ -713,7 +713,7 @@ public static class StructuralRefShift {
     private static int CopyErrorLiteral(string s, int i, StringBuilder sb) {
         for (int k = 0; k < StructuralRefShift.ErrorLiterals.Length; k = k + 1) {
             string lit = StructuralRefShift.ErrorLiterals[k];
-            if (i + lit.Length <= s.Length && s.Substring(i, lit.Length) == lit) {
+            if (i + lit.Length <= s.Length && Buffer.SequenceEqual(s, i, lit, 0, lit.Length)) {
                 sb.Append(lit);
                 return i + lit.Length;
             }

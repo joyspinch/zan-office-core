@@ -581,7 +581,7 @@ public static class PivotEngine {
     internal static List<int> SparseRows(Sheet sheet, RangeRef area, int end) {
         if (end - area.minRow <= 4096) { return null; }
         List<int> rows = new List<int>();
-        foreach (int r in sheet.rows.Keys) {
+        foreach (int r in sheet.rows) {
             if (r > area.minRow && r <= end) { rows.Add(r); }
         }
         PivotEngine.SortIntList(rows);
@@ -930,9 +930,7 @@ public static class PivotEngine {
             int clearMaxC = oldR.maxCol < targetSheet.maxCol ? oldR.maxCol : targetSheet.maxCol;
             if (clearMaxR >= oldR.minRow && clearMaxC >= oldR.minCol) {
                 List<int> rKeys = new List<int>();
-                List<int> rawRowKeys = targetSheet.rows.Keys;
-                for (int ri = 0; ri < rawRowKeys.Count; ri = ri + 1) {
-                    int rIdx = rawRowKeys[ri];
+                foreach (int rIdx in targetSheet.rows) {
                     if (rIdx >= oldR.minRow && rIdx <= clearMaxR) { rKeys.Add(rIdx); }
                 }
                 List<int> cKeys = new List<int>();

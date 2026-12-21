@@ -242,10 +242,9 @@ public class Workbook {
         dst.autoFilterRange = src.autoFilterRange;
         dst.autoFilterModified = src.autoFilterModified;
 
-        List<int> colKeys = src.cols.Keys;
-        for (int i = 0; i < colKeys.Count; i = i + 1) {
+        foreach (int colKey in src.cols) {
             Column sc = null;
-            if (!src.cols.TryGetValue(colKeys[i], out sc) || sc == null) { continue; }
+            if (!src.cols.TryGetValue(colKey, out sc) || sc == null) { continue; }
             Column dc = dst.EnsureColumn(sc.index);
             dc.width = sc.width;
             dc.customWidth = sc.customWidth;
@@ -253,11 +252,10 @@ public class Workbook {
             dc.bestFit = sc.bestFit;
             dc.styleId = sc.styleId;
         }
-        List<int> rowKeys = src.rows.Keys;
         List<int> cellKeys = new List<int>();
-        for (int i = 0; i < rowKeys.Count; i = i + 1) {
+        foreach (int rowKey in src.rows) {
             Row sr = null;
-            if (!src.rows.TryGetValue(rowKeys[i], out sr) || sr == null) { continue; }
+            if (!src.rows.TryGetValue(rowKey, out sr) || sr == null) { continue; }
             Row dr = dst.EnsureRow(sr.index);
             dr.height = sr.height;
             dr.customHeight = sr.customHeight;
@@ -349,9 +347,7 @@ public class Workbook {
             }
             if (dst.sparklines.Count > 0) { dst.sparklinesModified = true; }
         }
-        List<long> rtKeys = src.richTextRaw.Keys;
-        for (int i = 0; i < rtKeys.Count; i = i + 1) {
-            long rk = rtKeys[i];
+        foreach (long rk in src.richTextRaw) {
             string raw = "";
             string plain = "";
             if (src.richTextRaw.TryGetValue(rk, out raw)) {
@@ -362,12 +358,10 @@ public class Workbook {
             }
         }
         if (src.richTextRuns != null) {
-            List<long> runKeys = src.richTextRuns.Keys;
-            for (int i = 0; i < runKeys.Count; i = i + 1) {
-                long rk = runKeys[i];
+            foreach (long rk in src.richTextRuns) {
                 List<CellRichRun> runs = null;
                 if (src.richTextRuns.TryGetValue(rk, out runs) && runs != null) {
-                    List<CellRichRun> clonedRuns = new List<CellRichRun>();
+                    List<CellRichRun> clonedRuns = new List<CellRichRun>(runs.Count);
                     for (int j = 0; j < runs.Count; j = j + 1) {
                         if (runs[j] != null) { clonedRuns.Add(runs[j].Clone()); }
                     }

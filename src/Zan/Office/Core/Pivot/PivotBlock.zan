@@ -43,7 +43,7 @@ internal class PivotBlock {
         PivotBlock.MergeValues(this.cellMap, part.cellMap);
         PivotBlock.MergeValues(this.rowTotalMap, part.rowTotalMap);
         PivotBlock.MergeValues(this.colTotalMap, part.colTotalMap);
-        foreach (int index in part.grandTotalMap.Keys) {
+        foreach (int index in part.grandTotalMap) {
             if (!this.grandTotalMap.ContainsKey(index)) { this.grandTotalMap.Add(index, new PivotAccum()); }
             this.grandTotalMap[index].Merge(part.grandTotalMap[index]);
         }

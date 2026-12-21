@@ -4,18 +4,18 @@ namespace Zan.Office.Core;
 // "A1" 里列是字母（0 基 col 0 = "A"，16383 = "XFD"），行号是 1 基显示。
 // 严格解析：非法输入返回 false / -1，绝不静默当 0。
 public class A1 {
-    private static string Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
     // 0 基列号 → 列名（"A".."XFD"）；越界返回 "?"（探针/日志可见的哨兵，不是合法列名）。
     public static string ColumnName(int col) {
         if (col < 0 || col > 16383) { return "?"; }
-        string s = "";
+        byte[] buf = new byte[4];
+        int p = 4;
         int c = col;
         while (c >= 0) {
-            s = A1.Letters.Substring(c % 26, 1) + s;
+            p = p - 1;
+            buf[p] = (byte)(65 + (c % 26));
             c = c / 26 - 1;
         }
-        return s;
+        return buf.ToStr(p, 4 - p);
     }
 
     // 列名 → 0 基列号；非法（空/含非字母/超 XFD）返回 -1。
@@ -41,12 +41,6 @@ public class A1 {
     }
 
     // "B3" → 0 基 row=2, col=1。严格解析，非法返回 false。
-    // 列字母双射 26 进制（W6d 修复，与 ColumnIndex / FormulaParser.ParseRefShape 同口径）：
-    // 旧 colV = colV*26 + d 少基一——AA1→col 0、XFD1→col 15681（应 16383）、XFE1 与
-    // ≥4 列字母（ABCD1 等）误收；XlsxReader 读单元格 r 属性与 merges 都走这里，宽表
-    // 读取期即错位。位值 +1 累积、末尾整体 -1：A=0..Z=25、AA=26、ZZ=701、AAA=702、
-    // XFD=16383；假列（colV>Sheet.MaxCols）、≥4 列字母、悬空 $、尾部杂字符、
-    // 越界行、>8 位行号一律拒绝。$ 旗标不在本面（公式词走 ParseRefShape）。
     public static bool TryParseCell(string text, out int row, out int col) {
         row = 0 - 1;
         col = 0 - 1;
@@ -60,22 +54,22 @@ public class A1 {
             if (c >= 65 && c <= 90) { d = c - 65; }
             if (c >= 97 && c <= 122) { d = c - 97; }
             if (d < 0) { break; }
-            colV = colV * 26 + d + 1;                          // 双射 26 进制
+            colV = colV * 26 + d + 1;
             letters = letters + 1;
             i = i + 1;
         }
-        if (i < text.Length && A1.IsColLetter(text[i])) { return false; }   // ≥4 列字母
-        if (letters == 0 || colV > Sheet.MaxCols) { return false; }         // 假列（MaxCols=16384，1 基帽）
+        if (i < text.Length && A1.IsColLetter(text[i])) { return false; }
+        if (letters == 0 || colV > Sheet.MaxCols) { return false; }
         if (i >= text.Length) { return false; }
         int rowV = 0;
         int digits = 0;
         while (i < text.Length) {
             int c = text[i];
-            if (c < 48 || c > 57) { return false; }            // 非 '0'..'9'（含悬空 $ / 尾部杂字符）
+            if (c < 48 || c > 57) { return false; }
             rowV = rowV * 10 + (c - 48);
             i = i + 1;
             digits = digits + 1;
-            if (digits > 8) { return false; }                  // 位数帽（防溢出，行号最多 7 位）
+            if (digits > 8) { return false; }
         }
         if (digits == 0 || rowV < 1 || rowV > Sheet.MaxRows) { return false; }
         row = rowV - 1;

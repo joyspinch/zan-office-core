@@ -177,14 +177,11 @@ public class Row {
 
     // 覆盖调用方的临时列表，逐行扫描只需要一个缓冲区。
     public void CopyColumnIndexes(List<int> dest) {
+        dest.Clear();
         if (this.map != null) {
-            List<int> keys = this.map.Keys;
-            if (dest == keys) { return; }
-            dest.Clear();
-            for (int i = 0; i < keys.Count; i = i + 1) { dest.Add(keys[i]); }
+            foreach (int k in this.map) { dest.Add(k); }
             return;
         }
-        dest.Clear();
         if (this.dense != null) {
             for (int i = 0; i < this.dense.Length; i = i + 1) {
                 if (this.dense[i] != null) { dest.Add(this.firstCol + i); }
