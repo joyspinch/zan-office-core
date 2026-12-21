@@ -107,7 +107,7 @@ public class PivotCalculation {
         Sheet memory = sheet as Sheet;
         if (sparse && memory != null && memory.rows.Count < count * 8) {
             present = new int[count];
-            foreach (int r in memory.rows.Keys) {
+            foreach (int r in memory.rows) {
                 if (r > area.minRow && r <= end) { present[r / size - first] = 1; }
             }
         }

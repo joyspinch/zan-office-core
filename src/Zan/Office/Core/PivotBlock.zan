@@ -19,7 +19,7 @@ internal class PivotBlock {
     internal int lastRow;
 
     static void MergeValues(Dictionary<string, PivotAccum> target, Dictionary<string, PivotAccum> part) {
-        foreach (string key in part.Keys) { PivotEngine.GetOrCreateAccum(target, key).Merge(part[key]); }
+        foreach (string key in part) { PivotEngine.GetOrCreateAccum(target, key).Merge(part[key]); }
     }
 
     internal bool Merge(PivotBlock part, out string error) {
