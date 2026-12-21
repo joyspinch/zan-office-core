@@ -21,6 +21,8 @@ public class Workbook {
     // 工作簿级命名区域 / 名称管理器（ECMA-376 <definedNames>）。
     public List<DefinedName> definedNames;
     public bool definedNamesModified;
+    // 原始 OOXML 归档句柄（供 XlsxWriter 一跳门面自动保真透传未知部件；纯单向持有字节与条目，无环）。
+    public OoxmlPackage sourcePackage;
     private Dictionary<int, Sheet> sheetById;
     private Dictionary<string, Sheet> sheetByName;
     private int nextSheetId;
@@ -35,6 +37,7 @@ public class Workbook {
         this.defaultFontSize = 11.0;
         this.definedNames = new List<DefinedName>();
         this.definedNamesModified = false;
+        this.sourcePackage = null;
         this.nextSheetId = 1;
         this.activeSheetId = 0 - 1;
         Sheet first = this.AddSheet("Sheet1");
