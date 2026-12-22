@@ -7,7 +7,7 @@ namespace Zan.Office.Core.Commands;
 // 与填充位移不同：Excel 在插删行列时，无论相对引用还是 $ 绝对引用（如 $A$5），
 // 只要落在受影响区间都要一起平移；落在删除带内的单格或完全被删除的区域变为 #REF!；
 // 跨表引用仅当表前缀匹配目标表名时才平移，无表前缀的引用仅当所在表就是目标表时才平移。
-public static class StructuralRefShift {
+internal static class StructuralRefShift {
 
     private class RefWord {
         public bool cell;

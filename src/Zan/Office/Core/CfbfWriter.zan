@@ -7,7 +7,7 @@ namespace Zan.Office.Core;
 // MS-CFB（OLE2 复合文档容器）无头读写器，用于 OOXML 加密包封装：
 //   Root Entry -> EncryptionInfo + EncryptedPackage。
 // 遵循 MS-CFB v3（512B 扇区 / 64B MiniStream，4096B 阈值，含 DIFAT 溢出链）。
-public class CfbfEntry {
+internal class CfbfEntry {
     public string name;
     public byte[] data;
 
@@ -17,7 +17,7 @@ public class CfbfEntry {
     }
 }
 
-public class CfbfReader {
+internal class CfbfReader {
     public string error;
     Dictionary<string, byte[]> streams;
 
@@ -344,7 +344,7 @@ public class CfbfReader {
     }
 }
 
-public static class CfbfWriter {
+internal static class CfbfWriter {
     const int SectorSize = 512;
     const int MiniSectorSize = 64;
     const int MiniCutoff = 4096;

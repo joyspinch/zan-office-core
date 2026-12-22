@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Zan.Office.Core;
 
 // 按工作表行序读取透视记录。游标只在源表版本不变期间有效，不缓存单元格。
-public class PivotRecords {
+internal class PivotRecords {
     private PivotInput sheet;
     private PivotTableDef definition;
     private RangeRef area;
