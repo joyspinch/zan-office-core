@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Zan.Office.Core;
 
-namespace Zan.Office.Core;
+namespace Zan.Office.Core.Pivot;
 
 // 块内保持源行顺序。合并时保留首次出现顺序，并用原始计数和总和计算平均值、占比。
 internal class PivotBlock {

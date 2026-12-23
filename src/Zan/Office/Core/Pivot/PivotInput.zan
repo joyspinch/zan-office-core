@@ -1,3 +1,5 @@
+using Zan.Office.Core.Pivot;
+
 namespace Zan.Office.Core;
 
 // 透视读取使用工作表绝对坐标。只在宿主线程读值，后台线程使用 PivotProjection。

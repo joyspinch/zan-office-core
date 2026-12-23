@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Zan.Office.Core;
 
-namespace Zan.Office.Core;
+namespace Zan.Office.Core.Pivot;
 
 // 一批字段值按行连续存放。重用单个 Cell 供现有数值和日期分组规则读取，不建临时工作表。
 internal class PivotProjection {
