@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using Zan.IO.Compression;
+using Zan.Office.Core;
+using Zan.Office.Core.Commands;
+
+namespace OfficeCoreRoundtripTest;
+
+public class Program {
+    private static int failures = 0;
+
+    private static void Check(bool cond, string label) {
+        if (!cond) {
+            failures = failures + 1;
+            Console.WriteLine("FAIL: " + label);
+        }
+    }
+
+    private static bool BytesEqual(byte[] a, byte[] b) {
+        if (a == null || b == null || a.Length != b.Length) { return false; }
+        for (int i = 0; i < a.Length; i = i + 1) {
+            if (a[i] != b[i]) { return false; }
+        }
+        return true;
+    }
+
+    private static void TestWorkbookSheetsAndStyles() {
+        Workbook wb = new Workbook();
+        Sheet s1 = wb.AddSheet("Sales");
+        Sheet s2 = wb.AddSheet("Summary");
+        if (s1 == null || s2 == null) { Check(false, "add sheets null"); return; }
+        Check(wb.SheetCount == 3 && wb.GetSheetByName("Sheet1") != null && wb.GetSheetByName("Sales") == s1, "add sheets");
+
+        CellStyle stA = new CellStyle();
+        stA.fontName = "Calibri";
+        stA.fontSize = 11.0;
+        stA.bold = true;
+        stA.fontColor = Argb.FromRgb(16, 48, 96);
+        stA.fillColor = Argb.FromRgb(240, 244, 248);
+        stA.numberFormat = "#,##0.00";
+
+        CellStyle stB = stA.Clone();
+        int idA = wb.styles.Intern(stA);
+        int idB = wb.styles.Intern(stB);
+        Check(idA > 0 && idA == idB, "style dedup intern");
+
+        CellStyle stC = stA.Clone();
+        stC.italic = true;
+        int idC = wb.styles.Intern(stC);
+        Check(idC != idA && wb.styles.Count == 3, "distinct style intern");
+
+        s1.SetCellText(0, 0, "Region");
+        s1.SetCellValue(1, 1, CellValue.Number(1250.5));
+        s1.SetCellStyleCore(1, 1, idA);
+        s1.AddMerge(RangeRef.Rect(0, 0, 0, 2));
+        Check(wb.SetDefinedNameCore("TaxRate", "Sales!$B$2", -1), "defined name");
+        Check(wb.SetPrintAreaCore(s1, RangeRef.Rect(0, 0, 10, 4)), "set print area");
+        Check(wb.ResolvePrintAreaText(s1).Length > 0, "resolve print area");
+
+        Sheet dup = wb.DuplicateSheet(s1.id, "SalesCopy");
+        if (dup == null) { Check(false, "duplicate sheet null"); return; }
+        Check(dup.GetText(0, 0) == "Region" && dup.GetNumber(1, 1) == 1250.5, "duplicate sheet");
+        Check(dup.GetStyleId(1, 1) == idA && dup.merges.Count == 1, "duplicate style and merges");
+
+        Check(wb.RenameSheet(s2.id, "Report"), "rename sheet");
+        Check(wb.MoveSheet(s2.id, 0), "move sheet");
+        Sheet first = wb.SheetAt(0);
+        Check(first != null && first.name == "Report", "first sheet renamed");
+        Console.WriteLine("sheets_styles=ok");
+    }
+
+    private static void TestCommandHistoryUndoRedo() {
+        Workbook wb = new Workbook();
+        Sheet sh = wb.AddSheet("Ledger");
+        if (sh == null) { Check(false, "ledger null"); return; }
+        CommandHistory hist = new CommandHistory();
+        int changes = 0;
+        hist.OnChanged(() => { changes = changes + 1; });
+
+        CellStyle boldStyle = new CellStyle();
+        boldStyle.bold = true;
+        int boldId = wb.styles.Intern(boldStyle);
+
+        Check(hist.Execute(wb, new SetCellValueCommand(sh.id, 0, 0, CellValue.Text("Header"))), "exec text");
+        Check(hist.Execute(wb, new SetCellValueCommand(sh.id, 1, 0, CellValue.Number(100.0))), "exec num1");
+        Check(hist.Execute(wb, new SetCellValueCommand(sh.id, 2, 0, CellValue.Number(250.0))), "exec num2");
+        Check(hist.Execute(wb, new SetCellFormulaCommand(sh.id, 3, 0, "SUM(A2:A3)")), "exec formula");
+        Check(hist.Execute(wb, new SetCellStyleCommand(sh.id, RangeRef.Rect(0, 0, 0, 1), boldId)), "exec style");
+        Check(hist.Execute(wb, new SetCellCommentCommand(sh.id, 1, 0, "Auditor", "Verified Q1")), "exec comment");
+        Check(hist.Execute(wb, new AddMergeCommand(sh.id, RangeRef.Rect(0, 0, 0, 1))), "exec merge");
+
+        Check(hist.Execute(wb, new InsertRowsCommand(sh.id, 1, 2)), "exec insert rows");
+        Check(sh.GetNumber(3, 0) == 100.0 && sh.GetNumber(4, 0) == 250.0, "shifted numbers after insert");
+        CellComment cm = sh.FindComment(3, 0);
+        Check(cm != null && cm.text == "Verified Q1", "shifted comment after insert");
+
+        Check(hist.Execute(wb, new DeleteRowsCommand(sh.id, 1, 1)), "exec delete row");
+        Check(sh.GetNumber(2, 0) == 100.0 && sh.GetNumber(3, 0) == 250.0, "shifted numbers after delete");
+
+        Check(hist.Undo(wb), "undo delete");
+        Check(sh.GetNumber(3, 0) == 100.0, "after undo delete");
+        Check(hist.Undo(wb), "undo insert");
+        Check(sh.GetNumber(1, 0) == 100.0 && sh.GetFormula(3, 0) == "SUM(A2:A3)", "after undo insert");
+        Check(hist.Undo(wb) && sh.merges.Count == 0, "undo merge");
+        Check(hist.Undo(wb) && sh.FindComment(1, 0) == null, "undo comment");
+
+        Check(hist.Redo(wb) && sh.FindComment(1, 0) != null, "redo comment");
+        Check(hist.Redo(wb) && sh.merges.Count == 1, "redo merge");
+        Check(hist.Redo(wb) && sh.GetNumber(3, 0) == 100.0, "redo insert");
+        Check(hist.Redo(wb) && sh.GetNumber(2, 0) == 100.0 && changes > 8, "redo delete");
+        Console.WriteLine("undo_redo=ok");
+    }
+
+    private static void TestPivotComputeAndMaterialize() {
+        Workbook wb = new Workbook();
+        Sheet src = wb.AddSheet("RawData");
+        Sheet dst = wb.AddSheet("PivotView");
+        if (src == null || dst == null) { Check(false, "pivot sheets null"); return; }
+
+        src.SetCellText(0, 0, "Dept");
+        src.SetCellText(0, 1, "Quarter");
+        src.SetCellText(0, 2, "Revenue");
+
+        string[] depts = new string[] { "Cloud", "Cloud", "AI", "AI", "Edge" };
+        string[] qtrs = new string[] { "Q1", "Q2", "Q1", "Q2", "Q1" };
+        double[] revs = new double[] { 120.0, 180.0, 250.0, 350.0, 90.0 };
+        for (int i = 0; i < depts.Length; i = i + 1) {
+            int r = i + 1;
+            src.SetCellText(r, 0, depts[i]);
+            src.SetCellText(r, 1, qtrs[i]);
+            src.SetCellValue(r, 2, CellValue.Number(revs[i]));
+        }
+
+        PivotTableDef pt = new PivotTableDef(
+            "SalesPivot", 1, src.id, src.name,
+            RangeRef.Rect(0, 0, 5, 2),
+            RangeRef.Rect(1, 1, 1, 1)
+        );
+        pt.rowFields.Add(0);
+        pt.colFields.Add(1);
+        pt.valueFields.Add(new PivotValueField(2, "SumRev", PivotAggKind.Sum));
+
+        string err = "";
+        PivotGridResult grid = PivotEngine.Compute(wb, pt, out err);
+        if (grid == null) { Check(false, "pivot compute null"); return; }
+        Check(err == "" && grid.rowCount >= 4 && grid.colCount >= 3, "pivot compute");
+        Check(PivotEngine.MaterializeToSheet(wb, dst, pt, grid, true), "pivot materialize");
+
+        double grandTotal = dst.GetNumber(pt.locationRef.maxRow, pt.locationRef.maxCol);
+        Check(grandTotal == 990.0, "pivot grand total 990");
+
+        PivotFilterSpec filter = new PivotFilterSpec(0);
+        filter.hiddenItems.Add("Edge");
+        pt.pageFilters.Add(filter);
+        PivotGridResult filtered = PivotEngine.Compute(wb, pt, out err);
+        if (filtered == null) { Check(false, "pivot filtered null"); return; }
+        Check(PivotEngine.MaterializeToSheet(wb, dst, pt, filtered, true), "pivot filtered materialize");
+        double filteredTotal = dst.GetNumber(pt.locationRef.maxRow, pt.locationRef.maxCol);
+        Check(filteredTotal == 900.0, "pivot filtered total 900");
+        Console.WriteLine("pivot=ok");
+    }
+
+    private static void TestAgileAndStandardCryptoRoundtrip() {
+        List<ZipEntry> entries = new List<ZipEntry>();
+        entries.Add(new ZipEntry("[Content_Types].xml", Encoding.GetBytes("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>")));
+        entries.Add(new ZipEntry("xl/workbook.xml", Encoding.GetBytes("<workbook><sheets><sheet name=\"密级报表\" sheetId=\"1\"/></sheets></workbook>")));
+        byte[] plainZip = Zip.Create(entries, 6);
+        if (plainZip == null) { Check(false, "plainZip null"); return; }
+        Check(plainZip.Length > 64 && !OoxmlAgileCrypto.IsEncryptedPackage(plainZip), "plain zip");
+
+        string encErr = "";
+        byte[] agileBytes = OoxmlAgileCrypto.Encrypt(plainZip, "AgileKey!2026", out encErr);
+        if (agileBytes == null) { Check(false, "agileBytes null"); return; }
+        Check(encErr == "" && OoxmlAgileCrypto.IsEncryptedPackage(agileBytes), "agile encrypt");
+
+        string badErr = "";
+        byte[] wrongDec = OoxmlAgileCrypto.Decrypt(agileBytes, "WrongPassword", out badErr);
+        Check(wrongDec == null && badErr.Length > 0, "agile wrong password rejected");
+
+        string decErr = "";
+        byte[] agileDec = OoxmlAgileCrypto.Decrypt(agileBytes, "AgileKey!2026", out decErr);
+        Check(decErr == "" && BytesEqual(plainZip, agileDec), "agile roundtrip exact bytes");
+
+        string stdErr = "";
+        byte[] stdBytes = OoxmlAgileCrypto.EncryptStandard(plainZip, "StdKey!2026", out stdErr);
+        if (stdBytes == null) { Check(false, "stdBytes null"); return; }
+        Check(stdErr == "" && OoxmlAgileCrypto.IsEncryptedPackage(stdBytes), "standard encrypt");
+
+        string stdDecErr = "";
+        byte[] stdDec = OoxmlAgileCrypto.Decrypt(stdBytes, "StdKey!2026", out stdDecErr);
+        Check(stdDecErr == "" && BytesEqual(plainZip, stdDec), "standard roundtrip exact bytes");
+        Console.WriteLine("crypto=ok");
+    }
+
+    public static void Main() {
+        TestWorkbookSheetsAndStyles();
+        TestCommandHistoryUndoRedo();
+        TestPivotComputeAndMaterialize();
+        TestAgileAndStandardCryptoRoundtrip();
+        Console.WriteLine("failures=" + Convert.ToString(failures));
+    }
+}

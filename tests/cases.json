@@ -1,4 +1,9 @@
 {
+  "office_core_roundtrip": {
+    "arc": true,
+    "out": "tests/conformance/office_core_roundtrip.out",
+    "src": "tests/conformance/office_core_roundtrip.zan"
+  },
   "office_doc_round21": {
     "arc": true,
     "out": "tests/conformance/office_doc_round21.out",
