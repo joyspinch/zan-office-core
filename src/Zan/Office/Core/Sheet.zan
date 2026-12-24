@@ -80,6 +80,9 @@ public class Sheet : PivotInput {
     public string printHeader;
     public string printFooter;
     public bool headerFooterModified;
+    public List<int> rowBreaks;
+    public List<int> colBreaks;
+    public bool pageBreaksModified;
     // 视图与打印网格线、自动筛选范围（ECMA-376 roundtrip 保真）。
     public bool showGridlines;
     public bool printGridlines;
@@ -198,6 +201,9 @@ public class Sheet : PivotInput {
         this.printHeader = "";
         this.printFooter = "";
         this.headerFooterModified = false;
+        this.rowBreaks = new List<int>();
+        this.colBreaks = new List<int>();
+        this.pageBreaksModified = false;
         this.showGridlines = true;
         this.printGridlines = false;
         this.printOptionsModified = false;
@@ -870,6 +876,100 @@ public class Sheet : PivotInput {
             }
         }
         return false;
+    }
+
+    // ---- 手动分页符（0-based：在指定行/列之前分页） ----
+    public static bool ContainsBreak(List<int> list, int idx) {
+        if (list == null) { return false; }
+        for (int i = 0; i < list.Count; i++) {
+            if (list[i] == idx) { return true; }
+        }
+        return false;
+    }
+
+    public static bool InsertBreakSorted(List<int> list, int idx, int limit) {
+        if (list == null || idx <= 0 || idx >= limit) { return false; }
+        for (int i = 0; i < list.Count; i++) {
+            int cur = list[i];
+            if (cur == idx) { return false; }
+            if (cur > idx) {
+                list.Insert(i, idx);
+                return true;
+            }
+        }
+        list.Add(idx);
+        return true;
+    }
+
+    public static bool RemoveBreak(List<int> list, int idx) {
+        if (list == null) { return false; }
+        for (int i = 0; i < list.Count; i++) {
+            if (list[i] == idx) {
+                list.RemoveAt(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static List<int> CopyPageBreaks(List<int> src) {
+        List<int> dst = new List<int>();
+        if (src != null) {
+            for (int i = 0; i < src.Count; i++) { dst.Add(src[i]); }
+        }
+        return dst;
+    }
+
+    public bool HasRowPageBreak(int row) {
+        return Sheet.ContainsBreak(this.rowBreaks, row);
+    }
+
+    public bool HasColPageBreak(int col) {
+        return Sheet.ContainsBreak(this.colBreaks, col);
+    }
+
+    public void LoadRowPageBreak(int row) {
+        if (this.rowBreaks == null) { this.rowBreaks = new List<int>(); }
+        Sheet.InsertBreakSorted(this.rowBreaks, row, Sheet.MaxRows);
+    }
+
+    public void LoadColPageBreak(int col) {
+        if (this.colBreaks == null) { this.colBreaks = new List<int>(); }
+        Sheet.InsertBreakSorted(this.colBreaks, col, Sheet.MaxCols);
+    }
+
+    public bool AddRowPageBreak(int row) {
+        if (this.rowBreaks == null) { this.rowBreaks = new List<int>(); }
+        if (!Sheet.InsertBreakSorted(this.rowBreaks, row, Sheet.MaxRows)) { return false; }
+        this.pageBreaksModified = true;
+        return true;
+    }
+
+    public bool RemoveRowPageBreak(int row) {
+        if (!Sheet.RemoveBreak(this.rowBreaks, row)) { return false; }
+        this.pageBreaksModified = true;
+        return true;
+    }
+
+    public bool AddColPageBreak(int col) {
+        if (this.colBreaks == null) { this.colBreaks = new List<int>(); }
+        if (!Sheet.InsertBreakSorted(this.colBreaks, col, Sheet.MaxCols)) { return false; }
+        this.pageBreaksModified = true;
+        return true;
+    }
+
+    public bool RemoveColPageBreak(int col) {
+        if (!Sheet.RemoveBreak(this.colBreaks, col)) { return false; }
+        this.pageBreaksModified = true;
+        return true;
+    }
+
+    public bool ClearPageBreaks() {
+        bool hadAny = (this.rowBreaks != null && this.rowBreaks.Count > 0) || (this.colBreaks != null && this.colBreaks.Count > 0);
+        if (this.rowBreaks == null) { this.rowBreaks = new List<int>(); } else { this.rowBreaks.Clear(); }
+        if (this.colBreaks == null) { this.colBreaks = new List<int>(); } else { this.colBreaks.Clear(); }
+        if (hadAny) { this.pageBreaksModified = true; }
+        return hadAny;
     }
 
     // ---- 稀疏不变量维护（原语内部用） ----

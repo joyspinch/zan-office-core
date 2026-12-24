@@ -243,6 +243,13 @@ public class Workbook {
         dst.headerFooterModified = src.headerFooterModified
             || (src.printHeader != null && src.printHeader != "")
             || (src.printFooter != null && src.printFooter != "");
+        if (src.rowBreaks != null) {
+            for (int i = 0; i < src.rowBreaks.Count; i = i + 1) { dst.rowBreaks.Add(src.rowBreaks[i]); }
+        }
+        if (src.colBreaks != null) {
+            for (int i = 0; i < src.colBreaks.Count; i = i + 1) { dst.colBreaks.Add(src.colBreaks[i]); }
+        }
+        dst.pageBreaksModified = src.pageBreaksModified || dst.rowBreaks.Count > 0 || dst.colBreaks.Count > 0;
         dst.showGridlines = src.showGridlines;
         dst.printGridlines = src.printGridlines;
         dst.printOptionsModified = src.printOptionsModified;
