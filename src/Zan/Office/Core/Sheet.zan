@@ -86,6 +86,9 @@ public class Sheet : PivotInput {
     // 视图与打印网格线、自动筛选范围（ECMA-376 roundtrip 保真）。
     public bool showGridlines;
     public bool printGridlines;
+    public bool printHeadings;
+    public bool centerHorizontally;
+    public bool centerVertically;
     public bool printOptionsModified;
     public bool hasAutoFilter;
     public RangeRef autoFilterRange;
@@ -206,6 +209,9 @@ public class Sheet : PivotInput {
         this.pageBreaksModified = false;
         this.showGridlines = true;
         this.printGridlines = false;
+        this.printHeadings = false;
+        this.centerHorizontally = false;
+        this.centerVertically = false;
         this.printOptionsModified = false;
         this.hasAutoFilter = false;
         this.autoFilterRange = RangeRef.Cell(0, 0);

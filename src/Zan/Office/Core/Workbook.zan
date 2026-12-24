@@ -252,7 +252,10 @@ public class Workbook {
         dst.pageBreaksModified = src.pageBreaksModified || dst.rowBreaks.Count > 0 || dst.colBreaks.Count > 0;
         dst.showGridlines = src.showGridlines;
         dst.printGridlines = src.printGridlines;
-        dst.printOptionsModified = src.printOptionsModified;
+        dst.printHeadings = src.printHeadings;
+        dst.centerHorizontally = src.centerHorizontally;
+        dst.centerVertically = src.centerVertically;
+        dst.printOptionsModified = src.printOptionsModified || src.printGridlines || src.printHeadings || src.centerHorizontally || src.centerVertically;
         dst.hasAutoFilter = src.hasAutoFilter;
         dst.autoFilterRange = src.autoFilterRange;
         dst.autoFilterModified = src.autoFilterModified;
