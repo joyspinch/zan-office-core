@@ -238,6 +238,11 @@ public class Workbook {
         dst.fitToHeight = src.fitToHeight;
         dst.repeatHeaderRows = src.repeatHeaderRows;
         dst.pageSetupModified = src.pageSetupModified;
+        dst.printHeader = src.printHeader;
+        dst.printFooter = src.printFooter;
+        dst.headerFooterModified = src.headerFooterModified
+            || (src.printHeader != null && src.printHeader != "")
+            || (src.printFooter != null && src.printFooter != "");
         dst.showGridlines = src.showGridlines;
         dst.printGridlines = src.printGridlines;
         dst.printOptionsModified = src.printOptionsModified;

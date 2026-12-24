@@ -76,6 +76,10 @@ public class Sheet : PivotInput {
     public int fitToHeight;
     public bool repeatHeaderRows;
     public bool pageSetupModified;
+    // 打印页眉与页脚（ECMA-376 <headerFooter><oddHeader>/<oddFooter> 原始编码串）。
+    public string printHeader;
+    public string printFooter;
+    public bool headerFooterModified;
     // 视图与打印网格线、自动筛选范围（ECMA-376 roundtrip 保真）。
     public bool showGridlines;
     public bool printGridlines;
@@ -191,6 +195,9 @@ public class Sheet : PivotInput {
         this.fitToHeight = 0;
         this.repeatHeaderRows = false;
         this.pageSetupModified = false;
+        this.printHeader = "";
+        this.printFooter = "";
+        this.headerFooterModified = false;
         this.showGridlines = true;
         this.printGridlines = false;
         this.printOptionsModified = false;

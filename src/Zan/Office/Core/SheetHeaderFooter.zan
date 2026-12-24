@@ -1,0 +1,130 @@
+using System;
+using System.Text;
+
+namespace Zan.Office.Core;
+
+/// <summary>
+/// ECMA-376 Excel 打印页眉/页脚编码串解析与宏展开器。
+/// 支持 &L/&C/&R 分区、&P/&N/&A/&F/&D/&T/&& 宏，以及字体/字号/颜色/样式控制码剥离。
+/// </summary>
+public static class SheetHeaderFooter {
+    public static void ParseAndExpand(
+        string raw,
+        int pageNum,
+        int totalPages,
+        string sheetName,
+        string fileName,
+        string dateText,
+        string timeText,
+        out string left,
+        out string center,
+        out string right
+    ) {
+        left = "";
+        center = "";
+        right = "";
+        if (raw == null || raw.Length == 0) {
+            return;
+        }
+
+        StringBuilder sbL = new StringBuilder();
+        StringBuilder sbC = new StringBuilder();
+        StringBuilder sbR = new StringBuilder();
+        int sec = 1; // 默认居中段
+        int i = 0;
+        int len = raw.Length;
+
+        while (i < len) {
+            int ch = (int)raw[i];
+            StringBuilder cur = sec == 0 ? sbL : (sec == 2 ? sbR : sbC);
+            if (ch != 38) {
+                cur.Append(raw.Substring(i, 1));
+                i = i + 1;
+                continue;
+            }
+            if (i + 1 >= len) {
+                cur.Append("&");
+                i = i + 1;
+                continue;
+            }
+            int nx = (int)raw[i + 1];
+            if (nx == 38) {
+                cur.Append("&");
+                i = i + 2;
+                continue;
+            }
+            if (nx == 76 || nx == 108) {
+                sec = 0;
+                i = i + 2;
+                continue;
+            }
+            if (nx == 67 || nx == 99) {
+                sec = 1;
+                i = i + 2;
+                continue;
+            }
+            if (nx == 82 || nx == 114) {
+                sec = 2;
+                i = i + 2;
+                continue;
+            }
+            if (nx == 80 || nx == 112) {
+                cur.Append(pageNum.ToString());
+                i = i + 2;
+                continue;
+            }
+            if (nx == 78 || nx == 110) {
+                cur.Append(totalPages.ToString());
+                i = i + 2;
+                continue;
+            }
+            if (nx == 65 || nx == 97) {
+                if (sheetName != null) { cur.Append(sheetName); }
+                i = i + 2;
+                continue;
+            }
+            if (nx == 70 || nx == 102) {
+                if (fileName != null) { cur.Append(fileName); }
+                i = i + 2;
+                continue;
+            }
+            if (nx == 68 || nx == 100) {
+                if (dateText != null) { cur.Append(dateText); }
+                i = i + 2;
+                continue;
+            }
+            if (nx == 84 || nx == 116) {
+                if (timeText != null) { cur.Append(timeText); }
+                i = i + 2;
+                continue;
+            }
+            if (nx == 34) {
+                int j = i + 2;
+                while (j < len && (int)raw[j] != 34) {
+                    j = j + 1;
+                }
+                i = j < len ? j + 1 : len;
+                continue;
+            }
+            if (nx >= 48 && nx <= 57) {
+                int j = i + 1;
+                while (j < len && (int)raw[j] >= 48 && (int)raw[j] <= 57) {
+                    j = j + 1;
+                }
+                i = j;
+                continue;
+            }
+            if (nx == 75 || nx == 107) {
+                int skip = i + 8;
+                i = skip <= len ? skip : len;
+                continue;
+            }
+            // 其他格式切换符（&B/&I/&U/&E/&S/&X/&Y/&G/&Z 等）
+            i = i + 2;
+        }
+
+        left = sbL.ToString();
+        center = sbC.ToString();
+        right = sbR.ToString();
+    }
+}
