@@ -81,6 +81,8 @@ public class Sheet : PivotInput {
     public int firstPageNumber;
     public bool useFirstPageNumber;
     public bool blackAndWhite;
+    // 草稿品质打印（ECMA-376 <pageSetup draft="1"/>：跳过单元格填充、嵌入式图片与图表）。
+    public bool draftQuality;
     // 错误单元格打印方式（0=displayed 显示值，1=blank 空白，2=dash "--"，3=NA "#N/A"）。
     public int printErrors;
     // 批注打印模式（ECMA-376 <pageSetup cellComments>：0=none 不打印，1=atEnd 工作表末尾，2=asDisplayed 如工作表所示）。
@@ -223,6 +225,7 @@ public class Sheet : PivotInput {
         this.firstPageNumber = 1;
         this.useFirstPageNumber = false;
         this.blackAndWhite = false;
+        this.draftQuality = false;
         this.printErrors = 0;
         this.printComments = 0;
         this.repeatHeaderRows = false;
