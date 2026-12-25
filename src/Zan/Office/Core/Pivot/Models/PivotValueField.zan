@@ -1,0 +1,69 @@
+using System;
+using System.Collections.Generic;
+namespace Zan.Office.Core;
+
+// 透视表值字段定义。
+public class PivotValueField {
+    public int fieldIndex;
+    public string name;
+    public PivotAggKind agg;
+    public PivotShowAs showAs;
+    public string numFmt;
+
+    public PivotValueField(int fieldIndex, string name, PivotAggKind agg) {
+        this.fieldIndex = fieldIndex;
+        this.name = name != null ? name : "";
+        this.agg = agg;
+        this.showAs = PivotShowAs.Normal;
+        this.numFmt = "";
+    }
+
+    public PivotValueField Clone() {
+        PivotValueField v = new PivotValueField(this.fieldIndex, this.name, this.agg);
+        v.showAs = this.showAs;
+        v.numFmt = this.numFmt;
+        return v;
+    }
+
+    public static string ShowAsAttr(PivotShowAs s) {
+        if (s == PivotShowAs.PercentOfGrandTotal) { return "percentOfTotal"; }
+        if (s == PivotShowAs.PercentOfRowTotal) { return "percentOfRow"; }
+        if (s == PivotShowAs.PercentOfColTotal) { return "percentOfCol"; }
+        return "normal";
+    }
+
+    public static PivotShowAs ParseShowAsAttr(string s) {
+        if (s == null) { return PivotShowAs.Normal; }
+        string low = s.Trim().ToLower();
+        if (low == "percentoftotal") { return PivotShowAs.PercentOfGrandTotal; }
+        if (low == "percentofrow") { return PivotShowAs.PercentOfRowTotal; }
+        if (low == "percentofcol") { return PivotShowAs.PercentOfColTotal; }
+        return PivotShowAs.Normal;
+    }
+
+    public static string AggLabel(PivotAggKind k) {
+        if (k == PivotAggKind.Count) { return "计数"; }
+        if (k == PivotAggKind.Average) { return "平均值"; }
+        if (k == PivotAggKind.Max) { return "最大值"; }
+        if (k == PivotAggKind.Min) { return "最小值"; }
+        return "求和";
+    }
+
+    public static string AggSubtotalAttr(PivotAggKind k) {
+        if (k == PivotAggKind.Count) { return "count"; }
+        if (k == PivotAggKind.Average) { return "average"; }
+        if (k == PivotAggKind.Max) { return "max"; }
+        if (k == PivotAggKind.Min) { return "min"; }
+        return "sum";
+    }
+
+    public static PivotAggKind ParseSubtotalAttr(string s) {
+        if (s == null) { return PivotAggKind.Sum; }
+        string low = s.Trim().ToLower();
+        if (low == "count" || low == "countnums") { return PivotAggKind.Count; }
+        if (low == "average") { return PivotAggKind.Average; }
+        if (low == "max") { return PivotAggKind.Max; }
+        if (low == "min") { return PivotAggKind.Min; }
+        return PivotAggKind.Sum;
+    }
+}

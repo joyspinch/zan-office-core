@@ -1,0 +1,20 @@
+using System;
+using System.Collections.Generic;
+using Zan.Office.Core.Pivot;
+namespace Zan.Office.Core;
+
+public class PivotGridResult {
+    public int rowCount;
+    public int colCount;
+    public int headerRowCount;
+    public int rowLabelColCount;
+    public List<PivotCellOut> cells;
+
+    public PivotGridResult() {
+        this.rowCount = 0;
+        this.colCount = 0;
+        this.headerRowCount = 1;
+        this.rowLabelColCount = 1;
+        this.cells = new List<PivotCellOut>();
+    }
+}

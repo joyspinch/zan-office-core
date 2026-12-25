@@ -1,0 +1,70 @@
+using System;
+using Zan.Office.Core;
+namespace Zan.Office.Core.Commands;
+
+// 设行高（磅；height < 0 表示清除自定义行高、回落默认值）。
+// 只动行记录的 customHeight/height，不影响任何单元格内容。
+public class SetRowHeightCommand : DocumentCommand {
+    private int rowIndex;
+    private int rowCount;
+    private double height;
+    private List<bool> hadRec;      // 区域内每行执行前是否有行记录
+    private List<bool> hadCustom;
+    private List<double> oldHeight;
+
+    public SetRowHeightCommand(int sheetId, int rowIndex, int rowCount, double height) : base("设置行高", sheetId) {
+        this.rowIndex = rowIndex;
+        this.rowCount = rowCount;
+        this.height = height;
+        this.hadRec = new List<bool>();
+        this.hadCustom = new List<bool>();
+        this.oldHeight = new List<double>();
+    }
+
+    public override bool Execute(Workbook doc) {
+        Sheet sheet = doc.GetSheet(this.sheetId);
+        if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
+        if (this.rowIndex < 0 || this.rowIndex >= Sheet.MaxRows || this.rowCount < 1 ||
+            this.rowCount > Sheet.MaxRows - this.rowIndex) {
+            return this.FailWith("row range out of range");
+        }
+        this.hadRec = new List<bool>();
+        this.hadCustom = new List<bool>();
+        this.oldHeight = new List<double>();
+        for (int r = this.rowIndex; r < this.rowIndex + this.rowCount; r = r + 1) {
+            Row row = sheet.GetRow(r);
+            if (row == null) {
+                this.hadRec.Add(false);
+                this.hadCustom.Add(false);
+                this.oldHeight.Add(0.0);
+            } else {
+                this.hadRec.Add(true);
+                this.hadCustom.Add(row.customHeight);
+                this.oldHeight.Add(row.height);
+            }
+            sheet.SetRowHeightCore(r, this.height);
+        }
+        this.succeeded = true;
+        int right = sheet.maxCol < 0 ? 0 : sheet.maxCol;
+        this.affected = RangeRef.Rect(this.rowIndex, 0, this.rowIndex + this.rowCount - 1, right);
+        return true;
+    }
+
+    public override void Undo(Workbook doc) {
+        Sheet sheet = doc.GetSheet(this.sheetId);
+        if (sheet == null) { return; }
+        for (int i = 0; i < this.hadRec.Count; i = i + 1) {
+            int r = this.rowIndex + i;
+            if (!this.hadRec[i]) {
+                // 执行前没有行记录：清掉命令造成的自定义行高，空壳行随之回收。
+                sheet.ClearRowHeight(r);
+                continue;
+            }
+            if (this.hadCustom[i]) {
+                sheet.SetRowHeightCore(r, this.oldHeight[i]);
+            } else {
+                sheet.ClearRowHeight(r);
+            }
+        }
+    }
+}

@@ -1,0 +1,11 @@
+using System;
+using System.Collections.Generic;
+namespace Zan.Office.Core;
+
+// 数据透视表值显示方式（ECMA-376 dataField/@showDataAs）。
+public enum PivotShowAs {
+    Normal = 0,
+    PercentOfGrandTotal = 1,
+    PercentOfRowTotal = 2,
+    PercentOfColTotal = 3
+}

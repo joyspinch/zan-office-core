@@ -1,0 +1,45 @@
+using System;
+using System.Collections.Generic;
+namespace Zan.Office.Core;
+
+// 透视表切片器模型（可视化交互筛选卡片）。
+public class PivotSlicerSpec {
+    public int fieldIndex;
+    public string title;
+    public List<string> selectedItems;  // 空列表表示全选
+    public double xPx;
+    public double yPx;
+    public double wPx;
+    public double hPx;
+
+    public PivotSlicerSpec(int fieldIndex, string title) {
+        this.fieldIndex = fieldIndex;
+        this.title = title != null ? title : "";
+        this.selectedItems = new List<string>();
+        this.xPx = 420.0;
+        this.yPx = 40.0;
+        this.wPx = 160.0;
+        this.hPx = 180.0;
+    }
+
+    public PivotSlicerSpec Clone() {
+        PivotSlicerSpec c = new PivotSlicerSpec(this.fieldIndex, this.title);
+        for (int i = 0; i < this.selectedItems.Count; i = i + 1) {
+            c.selectedItems.Add(this.selectedItems[i]);
+        }
+        c.xPx = this.xPx;
+        c.yPx = this.yPx;
+        c.wPx = this.wPx;
+        c.hPx = this.hPx;
+        return c;
+    }
+
+    public bool IsAllowed(string val) {
+        if (this.selectedItems == null || this.selectedItems.Count == 0) { return true; }
+        string v = val != null ? val : "";
+        for (int i = 0; i < this.selectedItems.Count; i = i + 1) {
+            if (this.selectedItems[i] == v) { return true; }
+        }
+        return false;
+    }
+}

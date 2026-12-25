@@ -1,0 +1,68 @@
+using System;
+using Zan.Office.Core;
+namespace Zan.Office.Core.Commands;
+
+// 设列宽（字符单位，xlsx 口径；width < 0 表示清除自定义列宽）。
+public class SetColumnWidthCommand : DocumentCommand {
+    private int colIndex;
+    private int colCount;
+    private double width;
+    private List<bool> hadRec;
+    private List<bool> hadCustom;
+    private List<double> oldWidth;
+
+    public SetColumnWidthCommand(int sheetId, int colIndex, int colCount, double width) : base("设置列宽", sheetId) {
+        this.colIndex = colIndex;
+        this.colCount = colCount;
+        this.width = width;
+        this.hadRec = new List<bool>();
+        this.hadCustom = new List<bool>();
+        this.oldWidth = new List<double>();
+    }
+
+    public override bool Execute(Workbook doc) {
+        Sheet sheet = doc.GetSheet(this.sheetId);
+        if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
+        if (this.colIndex < 0 || this.colIndex >= Sheet.MaxCols || this.colCount < 1 ||
+            this.colCount > Sheet.MaxCols - this.colIndex) {
+            return this.FailWith("column range out of range");
+        }
+        this.hadRec = new List<bool>();
+        this.hadCustom = new List<bool>();
+        this.oldWidth = new List<double>();
+        for (int c = this.colIndex; c < this.colIndex + this.colCount; c = c + 1) {
+            Column col = sheet.GetColumn(c);
+            if (col == null) {
+                this.hadRec.Add(false);
+                this.hadCustom.Add(false);
+                this.oldWidth.Add(0.0);
+            } else {
+                this.hadRec.Add(true);
+                this.hadCustom.Add(col.customWidth);
+                this.oldWidth.Add(col.width);
+            }
+            sheet.SetColWidthCore(c, this.width);
+        }
+        this.succeeded = true;
+        int bottom = sheet.maxRow < 0 ? 0 : sheet.maxRow;
+        this.affected = RangeRef.Rect(0, this.colIndex, bottom, this.colIndex + this.colCount - 1);
+        return true;
+    }
+
+    public override void Undo(Workbook doc) {
+        Sheet sheet = doc.GetSheet(this.sheetId);
+        if (sheet == null) { return; }
+        for (int i = 0; i < this.hadRec.Count; i = i + 1) {
+            int c = this.colIndex + i;
+            if (!this.hadRec[i]) {
+                sheet.ClearColWidth(c);
+                continue;
+            }
+            if (this.hadCustom[i]) {
+                sheet.SetColWidthCore(c, this.oldWidth[i]);
+            } else {
+                sheet.ClearColWidth(c);
+            }
+        }
+    }
+}

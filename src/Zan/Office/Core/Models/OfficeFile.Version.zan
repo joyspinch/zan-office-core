@@ -1,0 +1,88 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Threading;
+using Zan.Security.Cryptography;
+namespace Zan.Office.Core;
+
+// Baseline for the exact bytes read on open or published on save.
+public class OfficeFileVersion {
+    private string path;
+    private byte[] digest;
+    private long lastWriteSec;
+    private long fileSize;
+
+    public OfficeFileVersion() {
+        this.path = "";
+        this.digest = null;
+        this.lastWriteSec = 0L;
+        this.fileSize = 0L - 1L;
+    }
+
+    public void Capture(string path, byte[] data) {
+        this.path = OfficeFileVersion.Normalize(path);
+        this.digest = data == null ? null : Sha256.Hash(data);
+        this.fileSize = data == null ? (0L - 1L) : (long)data.Length;
+        this.lastWriteSec = (path != null && path != "" && File.Exists(path)) ? File.GetLastWriteTime(path) : 0L;
+    }
+
+    internal void CaptureStaged(string target, string temp, byte[] data) {
+        this.path = OfficeFileVersion.Normalize(target);
+        this.digest = data == null ? Sha256.HashFile(temp) : Sha256.Hash(data);
+        this.fileSize = File.GetSize64(temp);
+        this.lastWriteSec = File.GetLastWriteTime(temp);
+    }
+
+    internal void Use(OfficeFileVersion next) {
+        this.path = next.path;
+        this.digest = next.digest;
+        this.lastWriteSec = next.lastWriteSec;
+        this.fileSize = next.fileSize;
+    }
+
+    public long CapturedWriteTimeSec() { return this.lastWriteSec; }
+
+    private static string Normalize(string path) {
+        string full = Path.GetFullPath(path).Replace("\\", "/");
+        #if WINDOWS
+        return full.ToLower();
+        #else
+        return full;
+        #endif
+    }
+
+    // 轻量外部变更探测：mtime 与文件长度均未变时 O(1) 零内容读盘返回 false；
+    // 发生变更或文件消失时回退 SHA-256 精确核验，杜绝误报。
+    public bool HasExternalChange(string target) {
+        if (target == null || target == "" || this.digest == null || this.path == "") { return false; }
+        if (this.path != OfficeFileVersion.Normalize(target)) { return false; }
+        if (!File.Exists(target)) { return true; }
+        long curMtime = File.GetLastWriteTime(target);
+        long curSize = File.GetSize64(target);
+        if (this.lastWriteSec > 0L && curMtime == this.lastWriteSec && curSize == this.fileSize) {
+            return false;
+        }
+        try {
+            byte[] actual = Sha256.HashFile(target);
+            if (actual.Length != this.digest.Length) { return true; }
+            for (int i = 0; i < actual.Length; i = i + 1) {
+                if (actual[i] != this.digest[i]) { return true; }
+            }
+            // 内容一致仅元数据刷新（如 touch），刷新本地基线避免重复读盘
+            this.lastWriteSec = curMtime;
+            this.fileSize = curSize;
+            return false;
+        } catch (Exception) {
+            return true;
+        }
+    }
+
+    public void Verify(string target) {
+        if (this.path != OfficeFileVersion.Normalize(target)) { return; }
+        if (this.digest != null && File.Exists(target) && File.GetSize64(target) == this.fileSize) {
+            byte[] actual = Sha256.HashFile(target);
+            if (actual.Length == this.digest.Length && Buffer.SequenceEqual(actual, 0, this.digest, 0, actual.Length)) { return; }
+        }
+        throw new IOException("原文件已被外部修改或移除。请另存为，或重新打开原文件。");
+    }
+}

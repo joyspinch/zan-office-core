@@ -1,0 +1,30 @@
+using System;
+using System.Collections.Generic;
+namespace Zan.Office.Core;
+
+// 透视表筛选字段隐藏项集合。
+public class PivotFilterSpec {
+    public int fieldIndex;
+    public List<string> hiddenItems;
+
+    public PivotFilterSpec(int fieldIndex) {
+        this.fieldIndex = fieldIndex;
+        this.hiddenItems = new List<string>();
+    }
+
+    public PivotFilterSpec Clone() {
+        PivotFilterSpec f = new PivotFilterSpec(this.fieldIndex);
+        for (int i = 0; i < this.hiddenItems.Count; i = i + 1) {
+            f.hiddenItems.Add(this.hiddenItems[i]);
+        }
+        return f;
+    }
+
+    public bool IsHidden(string val) {
+        string v = val != null ? val : "";
+        for (int i = 0; i < this.hiddenItems.Count; i = i + 1) {
+            if (this.hiddenItems[i] == v) { return true; }
+        }
+        return false;
+    }
+}

@@ -1,0 +1,27 @@
+using System;
+using System.Collections.Generic;
+using Zan.Office.Core.Pivot;
+namespace Zan.Office.Core;
+
+public class PivotCellOut {
+    public int rowOffset;
+    public int colOffset;
+    public bool isHeader;
+    public bool isTotal;
+    public bool isNumber;
+    public double numVal;
+    public string textVal;
+    public string numFmt;
+
+    public PivotCellOut(int r, int c, bool isHeader, bool isTotal,
+        bool isNumber, double numVal, string textVal, string numFmt) {
+        this.rowOffset = r;
+        this.colOffset = c;
+        this.isHeader = isHeader;
+        this.isTotal = isTotal;
+        this.isNumber = isNumber;
+        this.numVal = numVal;
+        this.textVal = textVal != null ? textVal : "";
+        this.numFmt = numFmt != null ? numFmt : "";
+    }
+}

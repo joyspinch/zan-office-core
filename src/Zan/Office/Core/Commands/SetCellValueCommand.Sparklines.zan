@@ -1,0 +1,44 @@
+using System;
+using Zan.Office.Core;
+namespace Zan.Office.Core.Commands;
+
+// 替换工作表迷你图组列表（支持添加/删除与一步撤销）。
+public class ReplaceSparklinesCommand : DocumentCommand {
+    private List<SparklineGroup> nextList;
+    private List<SparklineGroup> oldList;
+    private bool oldModified;
+
+    public ReplaceSparklinesCommand(int sheetId, List<SparklineGroup> nextList, string label)
+        : base(label != null ? label : "编辑迷你图", sheetId) {
+        this.nextList = ReplaceSparklinesCommand.CloneList(nextList);
+        this.oldList = null;
+        this.oldModified = false;
+    }
+
+    private static List<SparklineGroup> CloneList(List<SparklineGroup> src) {
+        List<SparklineGroup> dst = new List<SparklineGroup>();
+        if (src == null) { return dst; }
+        for (int i = 0; i < src.Count; i = i + 1) {
+            if (src[i] != null) { dst.Add(src[i].Clone()); }
+        }
+        return dst;
+    }
+
+    public override bool Execute(Workbook doc) {
+        Sheet s = doc.GetSheet(this.sheetId);
+        if (s == null) { return this.FailWith("sheet not found"); }
+        this.oldList = ReplaceSparklinesCommand.CloneList(s.sparklines);
+        this.oldModified = s.sparklinesModified;
+        s.sparklines = ReplaceSparklinesCommand.CloneList(this.nextList);
+        s.sparklinesModified = true;
+        this.succeeded = true;
+        return true;
+    }
+
+    public override void Undo(Workbook doc) {
+        Sheet s = doc.GetSheet(this.sheetId);
+        if (s == null) { return; }
+        s.sparklines = ReplaceSparklinesCommand.CloneList(this.oldList);
+        s.sparklinesModified = this.oldModified;
+    }
+}

@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+namespace Zan.Office.Core;
+
+// 数据透视表模型（ECMA-376 pivotTableDefinition + pivotCacheDefinition 联合核心）。
+public class PivotTableDef {
+    public string name;
+    public int cacheId;
+    public int sourceSheetId;
+    public string sourceSheetName;
+    public RangeRef sourceRange;
+    public RangeRef locationRef;
+    public List<int> rowFields;
+    public List<int> colFields;
+    public List<PivotValueField> valueFields;
+    public List<PivotFilterSpec> pageFilters;
+    public List<PivotGroupSpec> fieldGroups;
+    public List<PivotSlicerSpec> slicers;
+    public List<string> fieldNames;
+    public bool rowGrandTotals;
+    public bool colGrandTotals;
+    public string rowHeaderCaption;
+    public string dataCaption;
+    public bool modified;
+
+    public PivotTableDef(string name, int cacheId, int sourceSheetId, string sourceSheetName,
+        RangeRef sourceRange, RangeRef locationRef) {
+        this.name = (name != null && name != "") ? name : "PivotTable1";
+        this.cacheId = cacheId > 0 ? cacheId : 1;
+        this.sourceSheetId = sourceSheetId;
+        this.sourceSheetName = sourceSheetName != null ? sourceSheetName : "";
+        this.sourceRange = sourceRange.Normalized();
+        this.locationRef = locationRef.Normalized();
+        this.rowFields = new List<int>();
+        this.colFields = new List<int>();
+        this.valueFields = new List<PivotValueField>();
+        this.pageFilters = new List<PivotFilterSpec>();
+        this.fieldGroups = new List<PivotGroupSpec>();
+        this.slicers = new List<PivotSlicerSpec>();
+        this.fieldNames = new List<string>();
+        this.rowGrandTotals = true;
+        this.colGrandTotals = true;
+        this.rowHeaderCaption = "行标签";
+        this.dataCaption = "值";
+        this.modified = false;
+    }
+
+    public PivotTableDef Clone() {
+        PivotTableDef c = new PivotTableDef(this.name, this.cacheId, this.sourceSheetId,
+            this.sourceSheetName, this.sourceRange, this.locationRef);
+        for (int i = 0; i < this.rowFields.Count; i = i + 1) { c.rowFields.Add(this.rowFields[i]); }
+        for (int i = 0; i < this.colFields.Count; i = i + 1) { c.colFields.Add(this.colFields[i]); }
+        for (int i = 0; i < this.valueFields.Count; i = i + 1) { c.valueFields.Add(this.valueFields[i].Clone()); }
+        for (int i = 0; i < this.pageFilters.Count; i = i + 1) { c.pageFilters.Add(this.pageFilters[i].Clone()); }
+        for (int i = 0; i < this.fieldGroups.Count; i = i + 1) { c.fieldGroups.Add(this.fieldGroups[i].Clone()); }
+        for (int i = 0; i < this.slicers.Count; i = i + 1) { c.slicers.Add(this.slicers[i].Clone()); }
+        for (int i = 0; i < this.fieldNames.Count; i = i + 1) { c.fieldNames.Add(this.fieldNames[i]); }
+        c.rowGrandTotals = this.rowGrandTotals;
+        c.colGrandTotals = this.colGrandTotals;
+        c.rowHeaderCaption = this.rowHeaderCaption;
+        c.dataCaption = this.dataCaption;
+        c.modified = this.modified;
+        return c;
+    }
+
+    public PivotGroupSpec FindGroup(int fieldIndex) {
+        if (this.fieldGroups == null) { return null; }
+        for (int i = 0; i < this.fieldGroups.Count; i = i + 1) {
+            if (this.fieldGroups[i].fieldIndex == fieldIndex) { return this.fieldGroups[i]; }
+        }
+        return null;
+    }
+
+    public bool ContainsCell(int row, int col) {
+        return this.locationRef.Contains(row, col);
+    }
+}

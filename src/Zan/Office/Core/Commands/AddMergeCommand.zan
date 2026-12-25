@@ -33,29 +33,3 @@ public class AddMergeCommand : DocumentCommand {
         sheet.RemoveMerge(this.range);
     }
 }
-
-// 取消合并区（按形状精确匹配）。目标不存在时失败。撤销 = 原样加回。
-public class RemoveMergeCommand : DocumentCommand {
-    private RangeRef range;
-
-    public RemoveMergeCommand(int sheetId, RangeRef range) : base("取消合并", sheetId) {
-        this.range = range.Normalized();
-    }
-
-    public override bool Execute(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
-        if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
-        if (!sheet.RemoveMerge(this.range)) {
-            return this.FailWith("merge not found");
-        }
-        this.succeeded = true;
-        this.affected = this.range;
-        return true;
-    }
-
-    public override void Undo(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
-        if (sheet == null) { return; }
-        sheet.AddMerge(this.range);
-    }
-}

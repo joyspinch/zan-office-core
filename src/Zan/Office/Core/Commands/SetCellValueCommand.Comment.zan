@@ -1,0 +1,60 @@
+using System;
+using Zan.Office.Core;
+namespace Zan.Office.Core.Commands;
+
+// 设/清单元格批注（text 为 null 或 "" 表示删除）。
+public class SetCellCommentCommand : DocumentCommand {
+    private int row;
+    private int col;
+    private string author;
+    private string text;
+    private bool hadOld;
+    private string oldAuthor;
+    private string oldText;
+    private bool oldModified;
+
+    public SetCellCommentCommand(int sheetId, int row, int col, string author, string text) : base("编辑批注", sheetId) {
+        this.row = row;
+        this.col = col;
+        this.author = author != null ? author : "";
+        this.text = text != null ? text : "";
+        this.hadOld = false;
+        this.oldAuthor = "";
+        this.oldText = "";
+        this.oldModified = false;
+    }
+
+    public override bool Execute(Workbook doc) {
+        Sheet sheet = doc.GetSheet(this.sheetId);
+        if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
+        if (this.row < 0 || this.row >= Sheet.MaxRows || this.col < 0 || this.col >= Sheet.MaxCols) {
+            return this.FailWith("cell out of range");
+        }
+        CellComment prev = sheet.FindComment(this.row, this.col);
+        this.oldModified = sheet.commentsModified;
+        if (prev != null) {
+            this.hadOld = true;
+            this.oldAuthor = prev.author;
+            this.oldText = prev.text;
+        } else {
+            this.hadOld = false;
+            this.oldAuthor = "";
+            this.oldText = "";
+        }
+        sheet.SetCommentCore(this.row, this.col, this.author, this.text);
+        this.succeeded = true;
+        this.affected = RangeRef.Cell(this.row, this.col);
+        return true;
+    }
+
+    public override void Undo(Workbook doc) {
+        Sheet sheet = doc.GetSheet(this.sheetId);
+        if (sheet == null) { return; }
+        if (this.hadOld) {
+            sheet.SetCommentCore(this.row, this.col, this.oldAuthor, this.oldText);
+        } else {
+            sheet.SetCommentCore(this.row, this.col, "", "");
+        }
+        sheet.commentsModified = this.oldModified;
+    }
+}

@@ -1,0 +1,39 @@
+using System;
+using Zan.Office.Core;
+namespace Zan.Office.Core.Commands;
+
+// 整表替换工作簿定义名称集合（名称管理器增/删/改的统一撤销单元）。
+public class ReplaceDefinedNamesCommand : DocumentCommand {
+    private List<DefinedName> nextNames;
+    private List<DefinedName> oldNames;
+    private bool oldModified;
+
+    public ReplaceDefinedNamesCommand(int sheetId, string label, List<DefinedName> nextNames)
+        : base(label != null && label != "" ? label : "编辑名称", sheetId) {
+        this.nextNames = new List<DefinedName>();
+        if (nextNames != null) {
+            for (int i = 0; i < nextNames.Count; i = i + 1) {
+                if (nextNames[i] != null) { this.nextNames.Add(nextNames[i].Clone()); }
+            }
+        }
+        this.oldNames = new List<DefinedName>();
+        this.oldModified = false;
+    }
+
+    public override bool Execute(Workbook doc) {
+        this.oldNames = doc.CloneDefinedNames();
+        this.oldModified = doc.definedNamesModified;
+        doc.definedNames = new List<DefinedName>();
+        for (int i = 0; i < this.nextNames.Count; i = i + 1) {
+            doc.definedNames.Add(this.nextNames[i].Clone());
+        }
+        doc.definedNamesModified = true;
+        this.succeeded = true;
+        return true;
+    }
+
+    public override void Undo(Workbook doc) {
+        doc.definedNames = this.oldNames;
+        doc.definedNamesModified = this.oldModified;
+    }
+}

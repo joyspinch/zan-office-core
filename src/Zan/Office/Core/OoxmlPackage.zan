@@ -5,22 +5,6 @@ using Zan.Xml;
 
 namespace Zan.Office.Core;
 
-// OOXML 包关系条目（rels 解析产物；xlsx/docx/pptx 三格式通用）。
-public class OoxmlRelEntry {
-    public string id;
-    public string type;
-    public string target;
-    public string mode;
-    public string tail;
-
-    public OoxmlRelEntry(string id, string type, string target, string mode) {
-        this.id = id;
-        this.type = type;
-        this.target = target;
-        this.mode = mode;
-        this.tail = OoxmlPackage.TypeTail(type);
-    }
-}
 
 // OOXML 包上下文与跨格式公共 XML/数值/内容类型底座（xlsx/docx/pptx 共享，消除三端重复实现）。
 public class OoxmlPackage {

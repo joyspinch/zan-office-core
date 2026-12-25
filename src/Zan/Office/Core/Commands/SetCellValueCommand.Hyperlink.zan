@@ -1,0 +1,49 @@
+using System;
+using Zan.Office.Core;
+namespace Zan.Office.Core.Commands;
+
+// 设置/删除单个单元格超链接（target 与 location 均为空串表示移除）。
+public class SetHyperlinkCommand : DocumentCommand {
+    private int row;
+    private int col;
+    private string target;
+    private string location;
+    private string tooltip;
+    private string display;
+    private List<SheetHyperlink> savedHyperlinks;
+    private bool savedModified;
+
+    public SetHyperlinkCommand(int sheetId, int row, int col,
+        string target, string location, string tooltip, string display)
+        : base("设置超链接", sheetId) {
+        this.row = row;
+        this.col = col;
+        this.target = target != null ? target : "";
+        this.location = location != null ? location : "";
+        this.tooltip = tooltip != null ? tooltip : "";
+        this.display = display != null ? display : "";
+        this.savedHyperlinks = new List<SheetHyperlink>();
+        this.savedModified = false;
+    }
+
+    public override bool Execute(Workbook doc) {
+        Sheet sheet = doc.GetSheet(this.sheetId);
+        if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
+        if (this.row < 0 || this.row >= Sheet.MaxRows || this.col < 0 || this.col >= Sheet.MaxCols) {
+            return this.FailWith("cell out of range");
+        }
+        this.savedHyperlinks = StructuralOps.CopyHyperlinks(sheet.hyperlinks);
+        this.savedModified = sheet.hyperlinksModified;
+        sheet.SetHyperlinkCore(this.row, this.col, this.target, this.location, this.tooltip, this.display);
+        this.succeeded = true;
+        this.affected = RangeRef.Cell(this.row, this.col);
+        return true;
+    }
+
+    public override void Undo(Workbook doc) {
+        Sheet sheet = doc.GetSheet(this.sheetId);
+        if (sheet == null) { return; }
+        sheet.hyperlinks = this.savedHyperlinks;
+        sheet.hyperlinksModified = this.savedModified;
+    }
+}

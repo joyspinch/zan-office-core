@@ -1,0 +1,84 @@
+using System;
+using Zan.Office.Core;
+namespace Zan.Office.Core.Commands;
+
+// 对矩形区域设样式 id（样式经 StyleTable.Intern 去重后取 id；改样式的正规姿势
+// 是 clone→改→Intern→本命令）。快照区域内每个既有单元格的原样式 id，
+// 新建的"格式化空格"在撤销时随样式回 0 一并被稀疏摘除。
+public class SetCellStyleCommand : DocumentCommand {
+    private RangeRef range;
+    private int styleId;
+    private Dictionary<long, int> oldStyles;  // PackRC → 原样式 id（新出现的位置记 0）
+
+    public SetCellStyleCommand(int sheetId, RangeRef range, int styleId) : base("设置单元格样式", sheetId) {
+        this.range = range.Normalized();
+        this.styleId = styleId;
+        this.oldStyles = new Dictionary<long, int>();
+    }
+
+    public override bool Execute(Workbook doc) {
+        Sheet sheet = doc.GetSheet(this.sheetId);
+        if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
+        if (!this.range.IsNormalized() || this.range.minRow < 0 || this.range.minCol < 0 ||
+            this.range.maxRow >= Sheet.MaxRows || this.range.maxCol >= Sheet.MaxCols) {
+            return this.FailWith("range out of range");
+        }
+        long area = (long)(this.range.maxRow - this.range.minRow + 1) * (long)(this.range.maxCol - this.range.minCol + 1);
+        if (this.styleId != 0 && area > (long)Sheet.MaxSpillCells) {
+            return this.FailWith("style range exceeds cell limit");
+        }
+        this.oldStyles = new Dictionary<long, int>();
+        if (this.styleId == 0 && area > 4096L) {
+            // 清除样式在大区域走稀疏键遍历，避免 O(R*C) 扫描空白区。
+            List<int> rKeys = new List<int>();
+            foreach (int rIdx in sheet.rows) {
+                if (rIdx >= this.range.minRow && rIdx <= this.range.maxRow) { rKeys.Add(rIdx); }
+            }
+            List<int> cKeys = new List<int>();
+            for (int ri = 0; ri < rKeys.Count; ri = ri + 1) {
+                int r = rKeys[ri];
+                Row rowObj = sheet.GetRow(r);
+                if (rowObj == null) { continue; }
+                rowObj.CopyColumnIndexes(cKeys);
+                for (int ci = 0; ci < cKeys.Count; ci = ci + 1) {
+                    int c = cKeys[ci];
+                    if (c < this.range.minCol || c > this.range.maxCol) { continue; }
+                    Cell existing = rowObj.GetCell(c);
+                    if (existing != null && existing.styleId != 0) {
+                        this.oldStyles[StructuralOps.PackRC(r, c)] = existing.styleId;
+                        sheet.SetCellStyleCore(r, c, 0);
+                    }
+                }
+            }
+        } else {
+            for (int r = this.range.minRow; r <= this.range.maxRow; r = r + 1) {
+                for (int c = this.range.minCol; c <= this.range.maxCol; c = c + 1) {
+                    long key = StructuralOps.PackRC(r, c);
+                    if (!this.oldStyles.ContainsKey(key)) {
+                        Cell existing = sheet.GetCell(r, c);
+                        if (existing == null) {
+                            this.oldStyles.Add(key, 0);  // 原先没有记录：撤销目标 = 默认样式
+                        } else {
+                            this.oldStyles.Add(key, existing.styleId);
+                        }
+                    }
+                    sheet.SetCellStyleCore(r, c, this.styleId);
+                }
+            }
+        }
+        this.succeeded = true;
+        this.affected = this.range;
+        return true;
+    }
+
+    public override void Undo(Workbook doc) {
+        Sheet sheet = doc.GetSheet(this.sheetId);
+        if (sheet == null) { return; }
+        foreach (long k in this.oldStyles) {
+            int oldId = 0;
+            if (this.oldStyles.TryGetValue(k, out oldId)) {
+                sheet.SetCellStyleCore(StructuralOps.UnpackRow(k), StructuralOps.UnpackCol(k), oldId);
+            }
+        }
+    }
+}

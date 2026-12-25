@@ -1,0 +1,84 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Threading;
+using Zan.Security.Cryptography;
+namespace Zan.Office.Core;
+
+// 文档编辑期跨进程占锁（类似 Office ~$ 锁文件）：
+//   - 通过 OS 内核级 File.TryLock 持有独占句柄（进程崩溃或被强杀由内核自动释放，无陈旧死锁）；
+//   - 同目录写入轻量 .<name>.zaneditlock.info 元数据，便于向并发打开者提示占锁用户与 PID。
+public class OfficeEditLock {
+    public string targetPath;
+    public string lockPath;
+    public string infoPath;
+    private long handle;
+    private bool released;
+
+    private OfficeEditLock(string targetPath, string lockPath, string infoPath, long handle) {
+        this.targetPath = targetPath;
+        this.lockPath = lockPath;
+        this.infoPath = infoPath;
+        this.handle = handle;
+        this.released = false;
+    }
+
+    public static string LockFilePathFor(string path) {
+        string dir = Path.GetDirectoryName(path);
+        string name = Path.GetFileName(path);
+        if (name == null || name == "") { name = "doc"; }
+        string lockName = "." + name + ".zaneditlock";
+        return (dir != null && dir != "") ? Path.Combine(dir, lockName) : lockName;
+    }
+
+    public static OfficeEditLock TryAcquire(string path, string userName, out string holderDesc) {
+        holderDesc = "";
+        if (path == null || path == "") { return null; }
+        string lp = OfficeEditLock.LockFilePathFor(path);
+        string ip = lp + ".info";
+        long h = 0L;
+        try {
+            h = File.TryLock(lp);
+        } catch (Exception) {
+            h = 0L;
+        }
+        if (h == 0L) {
+            if (File.Exists(ip)) {
+                try {
+                    long sz = File.GetSize64(ip);
+                    if (sz >= 0L && sz <= 65536L) {
+                        string raw = File.ReadAllText(ip);
+                        if (raw != null && raw.Trim() != "") { holderDesc = raw.Trim(); }
+                    }
+                } catch (Exception) { /* best-effort: ignore optional file/probe read failure */ }
+            }
+            if (holderDesc == "") { holderDesc = "另一进程正在编辑此文件"; }
+            return null;
+        }
+        string who = (userName != null && userName.Trim() != "") ? userName.Trim() : "User";
+        string meta = who + " (PID " + Environment.ProcessId.ToString() + ")";
+        try {
+            File.WriteAllText(ip, meta);
+        } catch (Exception) { /* best-effort: ignore non-fatal log/telemetry write failure */ }
+        return new OfficeEditLock(path, lp, ip, h);
+    }
+
+    public bool IsActive() {
+        return !this.released && this.handle != 0L;
+    }
+
+    public void Release() {
+        if (this.released) { return; }
+        this.released = true;
+        if (this.handle != 0L) {
+            try { File.Unlock(this.handle); } catch (Exception) { /* best-effort: ignore non-fatal fallback/cleanup failure */ }
+            this.handle = 0L;
+        }
+        if (this.infoPath != null && this.infoPath != "" && File.Exists(this.infoPath)) {
+            try { File.Delete(this.infoPath); } catch (Exception) { /* best-effort: ignore temp/backup cleanup failure */ }
+        }
+        if (this.lockPath != null && this.lockPath != "" && File.Exists(this.lockPath)) {
+            try { File.Delete(this.lockPath); } catch (Exception) { /* best-effort: ignore temp/backup cleanup failure */ }
+        }
+    }
+}
