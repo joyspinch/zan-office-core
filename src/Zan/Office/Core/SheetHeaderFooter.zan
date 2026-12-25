@@ -38,8 +38,11 @@ public static class SheetHeaderFooter {
             int ch = (int)raw[i];
             StringBuilder cur = sec == 0 ? sbL : (sec == 2 ? sbR : sbC);
             if (ch != 38) {
-                cur.Append(raw.Substring(i, 1));
-                i = i + 1;
+                int start = i;
+                while (i < len && (int)raw[i] != 38) {
+                    i = i + 1;
+                }
+                cur.Append(raw.Substring(start, i - start));
                 continue;
             }
             if (i + 1 >= len) {
