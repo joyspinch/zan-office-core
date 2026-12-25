@@ -78,6 +78,7 @@ public class Sheet : PivotInput {
     public int pageOrder;
     public int firstPageNumber;
     public bool useFirstPageNumber;
+    public bool blackAndWhite;
     public bool repeatHeaderRows;
     public bool pageSetupModified;
     // 打印页眉与页脚（ECMA-376 <headerFooter> 原始编码串与首页/奇偶页标志）。
@@ -213,6 +214,7 @@ public class Sheet : PivotInput {
         this.pageOrder = 0;
         this.firstPageNumber = 1;
         this.useFirstPageNumber = false;
+        this.blackAndWhite = false;
         this.repeatHeaderRows = false;
         this.pageSetupModified = false;
         this.printHeader = "";

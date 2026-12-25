@@ -240,8 +240,9 @@ public class Workbook {
         dst.pageOrder = src.pageOrder;
         dst.firstPageNumber = src.firstPageNumber;
         dst.useFirstPageNumber = src.useFirstPageNumber;
+        dst.blackAndWhite = src.blackAndWhite;
         dst.repeatHeaderRows = src.repeatHeaderRows;
-        dst.pageSetupModified = src.pageSetupModified || src.pageScale != 100 || src.pageOrder != 0 || src.useFirstPageNumber;
+        dst.pageSetupModified = src.pageSetupModified || src.pageScale != 100 || src.pageOrder != 0 || src.useFirstPageNumber || src.blackAndWhite;
         dst.printHeader = src.printHeader;
         dst.printFooter = src.printFooter;
         dst.headerFooterDifferentFirst = src.headerFooterDifferentFirst;
