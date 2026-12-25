@@ -234,6 +234,8 @@ public class Workbook {
         dst.marginBottomIn = src.marginBottomIn;
         dst.marginLeftIn = src.marginLeftIn;
         dst.marginRightIn = src.marginRightIn;
+        dst.marginHeaderIn = src.marginHeaderIn;
+        dst.marginFooterIn = src.marginFooterIn;
         dst.fitToWidth = src.fitToWidth;
         dst.fitToHeight = src.fitToHeight;
         dst.pageScale = src.pageScale;
@@ -243,7 +245,7 @@ public class Workbook {
         dst.blackAndWhite = src.blackAndWhite;
         dst.printErrors = src.printErrors;
         dst.repeatHeaderRows = src.repeatHeaderRows;
-        dst.pageSetupModified = src.pageSetupModified || src.pageScale != 100 || src.pageOrder != 0 || src.useFirstPageNumber || src.blackAndWhite || src.printErrors != 0;
+        dst.pageSetupModified = src.pageSetupModified || src.pageScale != 100 || src.pageOrder != 0 || src.useFirstPageNumber || src.blackAndWhite || src.printErrors != 0 || Math.Abs(src.marginHeaderIn - 0.3) > 0.0001 || Math.Abs(src.marginFooterIn - 0.3) > 0.0001;
         dst.printHeader = src.printHeader;
         dst.printFooter = src.printFooter;
         dst.headerFooterDifferentFirst = src.headerFooterDifferentFirst;

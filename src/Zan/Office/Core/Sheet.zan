@@ -72,6 +72,8 @@ public class Sheet : PivotInput {
     public double marginBottomIn;
     public double marginLeftIn;
     public double marginRightIn;
+    public double marginHeaderIn;
+    public double marginFooterIn;
     public int fitToWidth;
     public int fitToHeight;
     public int pageScale;
@@ -210,6 +212,8 @@ public class Sheet : PivotInput {
         this.marginBottomIn = 0.75;
         this.marginLeftIn = 0.70;
         this.marginRightIn = 0.70;
+        this.marginHeaderIn = 0.3;
+        this.marginFooterIn = 0.3;
         this.fitToWidth = 0;
         this.fitToHeight = 0;
         this.pageScale = 100;
