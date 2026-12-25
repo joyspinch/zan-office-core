@@ -25,6 +25,12 @@ public class Workbook {
     public OoxmlPackage sourcePackage;
     // 源文件路径（供打印页眉/页脚 &F 文件名与 &Z 目录路径宏展开；未保存的新建工作簿为空）。
     public string sourceFilePath;
+    // 文档核心元数据（docProps/core.xml：dc:title / dc:creator / dc:subject / cp:keywords）。
+    public string docTitle;
+    public string docAuthor;
+    public string docSubject;
+    public string docKeywords;
+    public bool corePropsModified;
     private Dictionary<int, Sheet> sheetById;
     private Dictionary<string, Sheet> sheetByName;
     private int nextSheetId;
@@ -41,10 +47,22 @@ public class Workbook {
         this.definedNamesModified = false;
         this.sourcePackage = null;
         this.sourceFilePath = "";
+        this.docTitle = "";
+        this.docAuthor = "";
+        this.docSubject = "";
+        this.docKeywords = "";
+        this.corePropsModified = false;
         this.nextSheetId = 1;
         this.activeSheetId = 0 - 1;
         Sheet first = this.AddSheet("Sheet1");
         if (first != null) { this.activeSheetId = first.id; }
+    }
+
+    public bool HasCoreProperties() {
+        return (this.docTitle != null && this.docTitle.Length > 0)
+            || (this.docAuthor != null && this.docAuthor.Length > 0)
+            || (this.docSubject != null && this.docSubject.Length > 0)
+            || (this.docKeywords != null && this.docKeywords.Length > 0);
     }
 
     public string DisplayFileName() {
