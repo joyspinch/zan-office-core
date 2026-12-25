@@ -241,8 +241,9 @@ public class Workbook {
         dst.firstPageNumber = src.firstPageNumber;
         dst.useFirstPageNumber = src.useFirstPageNumber;
         dst.blackAndWhite = src.blackAndWhite;
+        dst.printErrors = src.printErrors;
         dst.repeatHeaderRows = src.repeatHeaderRows;
-        dst.pageSetupModified = src.pageSetupModified || src.pageScale != 100 || src.pageOrder != 0 || src.useFirstPageNumber || src.blackAndWhite;
+        dst.pageSetupModified = src.pageSetupModified || src.pageScale != 100 || src.pageOrder != 0 || src.useFirstPageNumber || src.blackAndWhite || src.printErrors != 0;
         dst.printHeader = src.printHeader;
         dst.printFooter = src.printFooter;
         dst.headerFooterDifferentFirst = src.headerFooterDifferentFirst;
