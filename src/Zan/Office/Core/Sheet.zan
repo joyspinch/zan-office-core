@@ -80,9 +80,15 @@ public class Sheet : PivotInput {
     public bool useFirstPageNumber;
     public bool repeatHeaderRows;
     public bool pageSetupModified;
-    // 打印页眉与页脚（ECMA-376 <headerFooter><oddHeader>/<oddFooter> 原始编码串）。
+    // 打印页眉与页脚（ECMA-376 <headerFooter> 原始编码串与首页/奇偶页标志）。
     public string printHeader;
     public string printFooter;
+    public bool headerFooterDifferentFirst;
+    public bool headerFooterDifferentOddEven;
+    public string printFirstHeader;
+    public string printFirstFooter;
+    public string printEvenHeader;
+    public string printEvenFooter;
     public bool headerFooterModified;
     public List<int> rowBreaks;
     public List<int> colBreaks;
@@ -211,6 +217,12 @@ public class Sheet : PivotInput {
         this.pageSetupModified = false;
         this.printHeader = "";
         this.printFooter = "";
+        this.headerFooterDifferentFirst = false;
+        this.headerFooterDifferentOddEven = false;
+        this.printFirstHeader = "";
+        this.printFirstFooter = "";
+        this.printEvenHeader = "";
+        this.printEvenFooter = "";
         this.headerFooterModified = false;
         this.rowBreaks = new List<int>();
         this.colBreaks = new List<int>();
@@ -984,6 +996,50 @@ public class Sheet : PivotInput {
         if (this.colBreaks == null) { this.colBreaks = new List<int>(); } else { this.colBreaks.Clear(); }
         if (hadAny) { this.pageBreaksModified = true; }
         return hadAny;
+    }
+
+    /// 是否配置了任意非空打印页眉（默认/奇页、首页或偶页）。
+    public bool HasAnyPrintHeader() {
+        return (this.printHeader != null && this.printHeader != "")
+            || (this.printFirstHeader != null && this.printFirstHeader != "")
+            || (this.printEvenHeader != null && this.printEvenHeader != "");
+    }
+
+    /// 是否配置了任意非空打印页脚（默认/奇页、首页或偶页）。
+    public bool HasAnyPrintFooter() {
+        return (this.printFooter != null && this.printFooter != "")
+            || (this.printFirstFooter != null && this.printFirstFooter != "")
+            || (this.printEvenFooter != null && this.printEvenFooter != "");
+    }
+
+    /// 是否存在需要序列化到 ECMA-376 <headerFooter> 的任意页眉/页脚或首页/奇偶页标志。
+    public bool HasAnyPrintHeaderFooter() {
+        return this.headerFooterDifferentFirst
+            || this.headerFooterDifferentOddEven
+            || this.HasAnyPrintHeader()
+            || this.HasAnyPrintFooter();
+    }
+
+    /// 按 ECMA-376 规则求取当前打印页生效的页眉编码串（空串表示不绘制）。
+    public string EffectivePrintHeader(bool isFirstPage, int displayPageNum) {
+        if (this.headerFooterDifferentFirst && isFirstPage) {
+            return this.printFirstHeader != null ? this.printFirstHeader : "";
+        }
+        if (this.headerFooterDifferentOddEven && (displayPageNum % 2 == 0)) {
+            return this.printEvenHeader != null ? this.printEvenHeader : "";
+        }
+        return this.printHeader != null ? this.printHeader : "";
+    }
+
+    /// 按 ECMA-376 规则求取当前打印页生效的页脚编码串（空串表示不绘制）。
+    public string EffectivePrintFooter(bool isFirstPage, int displayPageNum) {
+        if (this.headerFooterDifferentFirst && isFirstPage) {
+            return this.printFirstFooter != null ? this.printFirstFooter : "";
+        }
+        if (this.headerFooterDifferentOddEven && (displayPageNum % 2 == 0)) {
+            return this.printEvenFooter != null ? this.printEvenFooter : "";
+        }
+        return this.printFooter != null ? this.printFooter : "";
     }
 
     // ---- 稀疏不变量维护（原语内部用） ----
