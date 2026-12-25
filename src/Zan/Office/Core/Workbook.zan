@@ -23,6 +23,8 @@ public class Workbook {
     public bool definedNamesModified;
     // 原始 OOXML 归档句柄（供 XlsxWriter 一跳门面自动保真透传未知部件；纯单向持有字节与条目，无环）。
     public OoxmlPackage sourcePackage;
+    // 源文件路径（供打印页眉/页脚 &F 文件名与 &Z 目录路径宏展开；未保存的新建工作簿为空）。
+    public string sourceFilePath;
     private Dictionary<int, Sheet> sheetById;
     private Dictionary<string, Sheet> sheetByName;
     private int nextSheetId;
@@ -38,10 +40,29 @@ public class Workbook {
         this.definedNames = new List<DefinedName>();
         this.definedNamesModified = false;
         this.sourcePackage = null;
+        this.sourceFilePath = "";
         this.nextSheetId = 1;
         this.activeSheetId = 0 - 1;
         Sheet first = this.AddSheet("Sheet1");
         if (first != null) { this.activeSheetId = first.id; }
+    }
+
+    public string DisplayFileName() {
+        if (this.sourceFilePath == null || this.sourceFilePath.Length == 0) { return ""; }
+        int slash = this.sourceFilePath.LastIndexOf("/");
+        int back = this.sourceFilePath.LastIndexOf("\\");
+        int cut = slash > back ? slash : back;
+        if (cut < 0) { return this.sourceFilePath; }
+        return cut + 1 < this.sourceFilePath.Length ? this.sourceFilePath.Substring(cut + 1) : "";
+    }
+
+    public string DisplayFileDir() {
+        if (this.sourceFilePath == null || this.sourceFilePath.Length == 0) { return ""; }
+        int slash = this.sourceFilePath.LastIndexOf("/");
+        int back = this.sourceFilePath.LastIndexOf("\\");
+        int cut = slash > back ? slash : back;
+        if (cut < 0) { return ""; }
+        return this.sourceFilePath.Substring(0, cut + 1);
     }
 
     // ---- 表管理 ----

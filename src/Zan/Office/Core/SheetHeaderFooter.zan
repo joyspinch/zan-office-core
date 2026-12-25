@@ -5,15 +5,46 @@ namespace Zan.Office.Core;
 
 /// <summary>
 /// ECMA-376 Excel 打印页眉/页脚编码串解析与宏展开器。
-/// 支持 &L/&C/&R 分区、&P/&N/&A/&F/&D/&T/&& 宏，以及字体/字号/颜色/样式控制码剥离。
+/// 支持 &L/&C/&R 分区、&P(&P+N/&P-N)/&N/&A/&F/&Z/&D/&T/&& 宏，以及字体/字号/颜色/样式控制码剥离。
 /// </summary>
 public static class SheetHeaderFooter {
+    static string Pad2(int v) {
+        return v < 10 ? ("0" + v.ToString()) : v.ToString();
+    }
+
+    public static string FormatLocalDate() {
+        DateTime now = DateTime.LocalNow();
+        return now.year.ToString() + "-" + SheetHeaderFooter.Pad2(now.month) + "-" + SheetHeaderFooter.Pad2(now.day);
+    }
+
+    public static string FormatLocalTime() {
+        DateTime now = DateTime.LocalNow();
+        return SheetHeaderFooter.Pad2(now.hour) + ":" + SheetHeaderFooter.Pad2(now.minute);
+    }
+
     public static void ParseAndExpand(
         string raw,
         int pageNum,
         int totalPages,
         string sheetName,
         string fileName,
+        string dateText,
+        string timeText,
+        out string left,
+        out string center,
+        out string right
+    ) {
+        SheetHeaderFooter.ParseAndExpandEx(raw, pageNum, totalPages, sheetName, fileName, "",
+            dateText, timeText, out left, out center, out right);
+    }
+
+    public static void ParseAndExpandEx(
+        string raw,
+        int pageNum,
+        int totalPages,
+        string sheetName,
+        string fileName,
+        string filePath,
         string dateText,
         string timeText,
         out string left,
@@ -72,8 +103,27 @@ public static class SheetHeaderFooter {
                 continue;
             }
             if (nx == 80 || nx == 112) {
-                cur.Append(pageNum.ToString());
-                i = i + 2;
+                int effPage = pageNum;
+                int nextIdx = i + 2;
+                if (nextIdx + 1 < len) {
+                    int signCh = (int)raw[nextIdx];
+                    int firstDig = (int)raw[nextIdx + 1];
+                    if ((signCh == 43 || signCh == 45) && firstDig >= 48 && firstDig <= 57) {
+                        int j = nextIdx + 1;
+                        int delta = 0;
+                        while (j < len && (int)raw[j] >= 48 && (int)raw[j] <= 57) {
+                            if (delta < 100000) {
+                                delta = delta * 10 + ((int)raw[j] - 48);
+                            }
+                            j = j + 1;
+                        }
+                        effPage = signCh == 43 ? (pageNum + delta) : (pageNum - delta);
+                        if (effPage < 0) { effPage = 0; }
+                        nextIdx = j;
+                    }
+                }
+                cur.Append(effPage.ToString());
+                i = nextIdx;
                 continue;
             }
             if (nx == 78 || nx == 110) {
@@ -88,6 +138,11 @@ public static class SheetHeaderFooter {
             }
             if (nx == 70 || nx == 102) {
                 if (fileName != null) { cur.Append(fileName); }
+                i = i + 2;
+                continue;
+            }
+            if (nx == 90 || nx == 122) {
+                if (filePath != null) { cur.Append(filePath); }
                 i = i + 2;
                 continue;
             }
@@ -122,7 +177,7 @@ public static class SheetHeaderFooter {
                 i = skip <= len ? skip : len;
                 continue;
             }
-            // 其他格式切换符（&B/&I/&U/&E/&S/&X/&Y/&G/&Z 等）
+            // 其他格式切换符（&B/&I/&U/&E/&S/&X/&Y/&G 等）
             i = i + 2;
         }
 
