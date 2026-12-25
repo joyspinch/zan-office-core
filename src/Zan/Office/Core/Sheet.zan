@@ -74,6 +74,10 @@ public class Sheet : PivotInput {
     public double marginRightIn;
     public int fitToWidth;
     public int fitToHeight;
+    public int pageScale;
+    public int pageOrder;
+    public int firstPageNumber;
+    public bool useFirstPageNumber;
     public bool repeatHeaderRows;
     public bool pageSetupModified;
     // 打印页眉与页脚（ECMA-376 <headerFooter><oddHeader>/<oddFooter> 原始编码串）。
@@ -199,6 +203,10 @@ public class Sheet : PivotInput {
         this.marginRightIn = 0.70;
         this.fitToWidth = 0;
         this.fitToHeight = 0;
+        this.pageScale = 100;
+        this.pageOrder = 0;
+        this.firstPageNumber = 1;
+        this.useFirstPageNumber = false;
         this.repeatHeaderRows = false;
         this.pageSetupModified = false;
         this.printHeader = "";

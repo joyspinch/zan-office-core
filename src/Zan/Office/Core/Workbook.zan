@@ -236,8 +236,12 @@ public class Workbook {
         dst.marginRightIn = src.marginRightIn;
         dst.fitToWidth = src.fitToWidth;
         dst.fitToHeight = src.fitToHeight;
+        dst.pageScale = src.pageScale;
+        dst.pageOrder = src.pageOrder;
+        dst.firstPageNumber = src.firstPageNumber;
+        dst.useFirstPageNumber = src.useFirstPageNumber;
         dst.repeatHeaderRows = src.repeatHeaderRows;
-        dst.pageSetupModified = src.pageSetupModified;
+        dst.pageSetupModified = src.pageSetupModified || src.pageScale != 100 || src.pageOrder != 0 || src.useFirstPageNumber;
         dst.printHeader = src.printHeader;
         dst.printFooter = src.printFooter;
         dst.headerFooterModified = src.headerFooterModified
