@@ -83,6 +83,8 @@ public class Sheet : PivotInput {
     public bool blackAndWhite;
     // 错误单元格打印方式（0=displayed 显示值，1=blank 空白，2=dash "--"，3=NA "#N/A"）。
     public int printErrors;
+    // 批注打印模式（ECMA-376 <pageSetup cellComments>：0=none 不打印，1=atEnd 工作表末尾，2=asDisplayed 如工作表所示）。
+    public int printComments;
     public bool repeatHeaderRows;
     public bool pageSetupModified;
     // 打印页眉与页脚（ECMA-376 <headerFooter> 原始编码串与首页/奇偶页标志）。
@@ -222,6 +224,7 @@ public class Sheet : PivotInput {
         this.useFirstPageNumber = false;
         this.blackAndWhite = false;
         this.printErrors = 0;
+        this.printComments = 0;
         this.repeatHeaderRows = false;
         this.pageSetupModified = false;
         this.printHeader = "";
