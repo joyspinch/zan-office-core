@@ -527,6 +527,15 @@ public class Sheet : PivotInput {
         this.NoteCellEdit(row, col);
     }
 
+    // 清除公式文本（不动缓存值；若格已空则自动回收）。
+    public void ClearFormulaCore(int row, int col) {
+        Cell c = this.GetCell(row, col);
+        if (c == null) { return; }
+        c.formula = null;
+        this.PruneCell(row, col);
+        this.NoteCellEdit(row, col);
+    }
+
     // 行高（磅；customHeight=true）。height 传负数等效清除自定义行高。
     public void SetRowHeightCore(int row, double height) {
         if (height < 0.0) {

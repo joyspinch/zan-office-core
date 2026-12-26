@@ -8,11 +8,11 @@ namespace Zan.Office.Core.Commands;
 public class SetCellFormulaCommand : DocumentCommand {
     private int row;
     private int col;
-    private string formula;
-    private string oldFormula;
+    private string? formula;
+    private string? oldFormula;
     private CellValue oldValue;
 
-    public SetCellFormulaCommand(int sheetId, int row, int col, string formula) : base("设置公式", sheetId) {
+    public SetCellFormulaCommand(int sheetId, int row, int col, string? formula) : base("设置公式", sheetId) {
         this.row = row;
         this.col = col;
         this.formula = formula;

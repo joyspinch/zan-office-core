@@ -40,25 +40,27 @@ public static class OfficeFileSave {
         }
     }
 
-    public static bool Write(string path, byte[] data, OfficeFileVersion expected, out string error) {
+    private static void NoopStageWriter(string tempPath) { }
+
+    public static bool Write(string path, byte[] data, OfficeFileVersion? expected, out string error) {
         error = "";
         if (path == null || path == "" || data == null) {
             error = "保存路径或内容无效";
             return false;
         }
-        return OfficeFileSave.Publish(path, data, null, expected, out error);
+        return OfficeFileSave.Publish(path, data, false, OfficeFileSave.NoopStageWriter, expected, out error);
     }
 
-    public static bool WriteStaged(string path, OfficeStageWriter write, OfficeFileVersion expected, out string error) {
+    public static bool WriteStaged(string path, OfficeStageWriter write, OfficeFileVersion? expected, out string error) {
         error = "";
         if (path == null || path == "" || write == null) {
             error = "保存路径或写入器无效";
             return false;
         }
-        return OfficeFileSave.Publish(path, null, write, expected, out error);
+        return OfficeFileSave.Publish(path, new byte[0], true, write, expected, out error);
     }
 
-    private static bool Publish(string path, byte[] data, OfficeStageWriter write, OfficeFileVersion expected, out string error) {
+    private static bool Publish(string path, byte[] data, bool useWriter, OfficeStageWriter write, OfficeFileVersion? expected, out string error) {
         error = "";
         string temp = "";
         long lockHandle = 0L;
@@ -70,14 +72,14 @@ public static class OfficeFileSave {
             string dir = Path.GetDirectoryName(path);
             if (dir != null && dir != "" && !Directory.Exists(dir)) { Directory.CreateDirectoryRecursive(dir); }
             // Write and fsync staged payload before entering the exclusive publish lock.
-            if (write != null) { write(temp); }
+            if (useWriter) { write(temp); }
             else { File.WriteAllBytes(temp, data); }
             File.FlushToDisk(temp);
             // 仅启用版本检查时分块读取生成的文件。发布前完成摘要，避免替换后因读取失败丢失基线。
-            OfficeFileVersion next = null;
+            OfficeFileVersion? next = null;
             if (expected != null) {
                 next = new OfficeFileVersion();
-                next.CaptureStaged(path, temp, data);
+                next.CaptureStaged(path, temp, useWriter ? null : data);
             }
 
             lockHandle = OfficeFileSave.AcquireSaveLock(path, out lockPath);
@@ -94,7 +96,7 @@ public static class OfficeFileSave {
                 File.FlushDirectoryToDisk(dir);
             }
             #endif
-            if (expected != null) { expected.Use(next); }
+            if (expected != null && next != null) { expected.Use(next); }
             return true;
         } catch (Exception ex) {
             if (temp != "" && File.Exists(temp)) {
