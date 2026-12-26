@@ -15,7 +15,7 @@ public class AddSheetCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet s = doc.AddSheet(this.name);
+        Sheet? s = doc.AddSheet(this.name);
         if (s == null) {
             return this.FailWith("sheet name empty or already exists");
         }
@@ -28,7 +28,7 @@ public class AddSheetCommand : DocumentCommand {
 
     public override bool Redo(Workbook doc) {
         if (this.createdId >= 1) {
-            Sheet s = doc.AddSheetWithId(this.createdId, this.name);
+            Sheet? s = doc.AddSheetWithId(this.createdId, this.name);
             if (s == null) {
                 return this.FailWith("sheet name empty or already exists");
             }
@@ -41,7 +41,7 @@ public class AddSheetCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet s = doc.GetSheet(this.createdId);
+        Sheet? s = doc.GetSheet(this.createdId);
         if (s == null || doc.SheetCount <= 1) { return; }
         doc.RemoveSheet(this.createdId);
     }

@@ -12,16 +12,18 @@ public abstract class PivotInput {
     public abstract CellValue GetCellValue(int row, int col);
 
     // 同步聚合只在当前字段计算期间借用记录。内存表直接返回原记录。
-    private Cell sample;
-    internal virtual Cell ReadPivotCell(int row, int col, out string text) {
+    private Cell? sample;
+    internal virtual Cell? ReadPivotCell(int row, int col, out string text) {
         CellValue value = this.GetCellValue(row, col);
-        if (this.sample == null) { this.sample = new Cell(); }
+        Cell? existing = this.sample;
+        Cell s = existing != null ? existing : new Cell();
+        this.sample = s;
         text = value.text;
-        this.sample.kind = value.kind;
-        this.sample.number = value.number;
-        this.sample.flag = value.flag;
-        this.sample.err = value.error;
-        return this.sample;
+        s.kind = value.kind;
+        s.number = value.number;
+        s.flag = value.flag;
+        s.err = value.error;
+        return s;
     }
 
     // 首次分块计算才分配。未经过逐行记录的版本跳变（如结构变更）让所有块失效。

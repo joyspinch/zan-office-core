@@ -17,7 +17,7 @@ public class AddMergeCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
         if (!sheet.AddMerge(this.range)) {
             return this.FailWith("merge overlaps existing merge or is degenerate");
@@ -28,7 +28,7 @@ public class AddMergeCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return; }
         sheet.RemoveMerge(this.range);
     }

@@ -24,9 +24,9 @@ internal static class StructuralRefShift {
         return StructuralRefShift.ShiftFormula(formulaText, null, targetSheetName, isOnTargetSheet, isRow, isInsert, at, count);
     }
 
-    public static string ShiftFormula(string formulaText, Workbook doc, string targetSheetName, bool isOnTargetSheet,
+    public static string ShiftFormula(string formulaText, Workbook? doc, string targetSheetName, bool isOnTargetSheet,
         bool isRow, bool isInsert, int at, int count) {
-        if (formulaText == null) { return null; }
+        if (formulaText == null) { return ""; }
         if (count < 1 || at < 0) { return formulaText; }
         int len = formulaText.Length;
         StringBuilder sb = new StringBuilder();
@@ -206,16 +206,16 @@ internal static class StructuralRefShift {
         return a.ToLower() == b.ToLower();
     }
 
-    private static int FindSheetTabIndex(Workbook doc, string name) {
+    private static int FindSheetTabIndex(Workbook? doc, string name) {
         if (doc == null || name == null) { return 0 - 1; }
         for (int i = 0; i < doc.SheetCount; i = i + 1) {
-            Sheet s = doc.SheetAt(i);
+            Sheet? s = doc.SheetAt(i);
             if (s != null && StructuralRefShift.SheetNamesEqual(s.name, name)) { return i; }
         }
         return 0 - 1;
     }
 
-    private static bool Sheet3DMatchesTarget(Workbook doc, string s1, string s2, string targetSheetName) {
+    private static bool Sheet3DMatchesTarget(Workbook? doc, string s1, string s2, string targetSheetName) {
         if (StructuralRefShift.SheetNamesEqual(s1, targetSheetName)
             || StructuralRefShift.SheetNamesEqual(s2, targetSheetName)) {
             return true;
@@ -230,7 +230,7 @@ internal static class StructuralRefShift {
         return it >= lo && it <= hi;
     }
 
-    private static RefWord ParseRefWord(string w) {
+    private static RefWord? ParseRefWord(string w) {
         if (w == null || w.Length == 0 || w.Length > 12) { return null; }
         RefWord r = new RefWord();
         r.cell = false;
@@ -370,7 +370,7 @@ internal static class StructuralRefShift {
         bool shouldShift, bool isRow, bool isInsert, int at, int count) {
         int len = text.Length;
         string w = text.Substring(i, we - i);
-        RefWord rw = StructuralRefShift.ParseRefWord(w);
+        RefWord? rw = StructuralRefShift.ParseRefWord(w);
         if (rw == null) {
             sb.Append(w);
             return we;
@@ -382,7 +382,7 @@ internal static class StructuralRefShift {
                     int we2 = StructuralRefShift.ScanWord(text, s2);
                     int nb2 = we2 < len ? text[we2] : 0 - 1;
                     if (nb2 != 40 && nb2 != 33 && nb2 != 91) {
-                        RefWord rw2 = StructuralRefShift.ParseRefWord(text.Substring(s2, we2 - s2));
+                        RefWord? rw2 = StructuralRefShift.ParseRefWord(text.Substring(s2, we2 - s2));
                         if (rw2 != null && rw2.cell) {
                             if (!shouldShift) {
                                 sb.Append(text.Substring(i, we2 - i));
@@ -428,7 +428,7 @@ internal static class StructuralRefShift {
                 int we2 = StructuralRefShift.ScanWord(text, we + 1);
                 int nb2 = we2 < len ? text[we2] : 0 - 1;
                 if (nb2 != 40 && nb2 != 33 && nb2 != 91) {
-                    RefWord rw2 = StructuralRefShift.ParseRefWord(text.Substring(we + 1, we2 - we - 1));
+                    RefWord? rw2 = StructuralRefShift.ParseRefWord(text.Substring(we + 1, we2 - we - 1));
                     if (rw2 != null && rw2.colOnly) {
                         if (!shouldShift || isRow) {
                             sb.Append(text.Substring(i, we2 - i));
@@ -443,7 +443,7 @@ internal static class StructuralRefShift {
         }
         if (we < len && text[we] == 58 && we + 1 < len && (StructuralRefShift.IsWordStart(text[we + 1]) || (text[we + 1] >= 48 && text[we + 1] <= 57))) {
             int we2 = StructuralRefShift.ScanWord(text, we + 1);
-            RefWord rw2 = StructuralRefShift.ParseRefWord(text.Substring(we + 1, we2 - we - 1));
+            RefWord? rw2 = StructuralRefShift.ParseRefWord(text.Substring(we + 1, we2 - we - 1));
             if (rw2 != null && rw2.rowOnly) {
                 if (!shouldShift || !isRow) {
                     sb.Append(text.Substring(i, we2 - i));
@@ -505,13 +505,13 @@ internal static class StructuralRefShift {
         bool secondOk = StructuralRefShift.IsWordStart(c2) || (c2 >= 48 && c2 <= 57);
         if (pure && ne < len && text[ne] == 58 && secondOk) {
             int we2 = StructuralRefShift.ScanWord(text, ne + 1);
-            RefWord rw2 = StructuralRefShift.ParseRefWord(text.Substring(ne + 1, we2 - ne - 1));
+            RefWord? rw2 = StructuralRefShift.ParseRefWord(text.Substring(ne + 1, we2 - ne - 1));
             if (rw2 != null && rw2.rowOnly) {
                 if (!shouldShift || !isRow) {
                     sb.Append(text.Substring(i, we2 - i));
                     return we2;
                 }
-                RefWord rw1 = StructuralRefShift.ParseRefWord(text.Substring(i, ne - i));
+                RefWord? rw1 = StructuralRefShift.ParseRefWord(text.Substring(i, ne - i));
                 if (rw1 == null || !rw1.rowOnly) {
                     sb.Append(text.Substring(i, we2 - i));
                     return we2;
@@ -655,7 +655,7 @@ internal static class StructuralRefShift {
         return j;
     }
 
-    private static int CopyQuotedSheet(string s, int i, StringBuilder sb, Workbook doc, string targetSheetName,
+    private static int CopyQuotedSheet(string s, int i, StringBuilder sb, Workbook? doc, string targetSheetName,
         bool isRow, bool isInsert, int at, int count) {
         int n = s.Length;
         int j = i + 1;

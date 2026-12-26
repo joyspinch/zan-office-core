@@ -116,7 +116,7 @@ public class CondFormatRule {
     private bool cachedAny;
     private int cachedCountSheetId;
     private int cachedCountRevision;
-    private Dictionary<string, int> cachedCounts;
+    private Dictionary<string, int>? cachedCounts;
 
     public CondFormatRule() {
         this.kind = CondRuleKind.CellIs;
@@ -255,7 +255,7 @@ public class CondFormatRule {
             return false;
         }
 
-        Cell cell = sheet.GetCell(row, col);
+        Cell? cell = sheet.GetCell(row, col);
         if (cell == null || cell.kind == CellValueKind.Blank) { return false; }
 
         if (this.kind == CondRuleKind.DuplicateValues || this.kind == CondRuleKind.UniqueValues) {
@@ -263,7 +263,8 @@ public class CondFormatRule {
             if (key == "") { return false; }
             this.EnsureDupCache(sheet);
             int cnt = 0;
-            if (this.cachedCounts != null) { this.cachedCounts.TryGetValue(key, out cnt); }
+            Dictionary<string, int>? countsMap = this.cachedCounts;
+            if (countsMap != null) { countsMap.TryGetValue(key, out cnt); }
             bool hit = this.kind == CondRuleKind.DuplicateValues ? (cnt > 1) : (cnt == 1);
             if (hit) {
                 outFill = this.fillArgb;
@@ -420,14 +421,14 @@ public class CondFormatRule {
         List<int> cKeys = new List<int>();
         foreach (int r in sheet.rows) {
             if (r < n.minRow || r > rMax) { continue; }
-            Row rowObj = null;
-            if (!sheet.rows.TryGetValue(r, out rowObj) || rowObj == null) { continue; }
+            Row rowObj;
+            if (!sheet.rows.TryGetValue(r, out rowObj)) { continue; }
             rowObj.CopyColumnIndexes(cKeys);
             for (int ci = 0; ci < cKeys.Count; ci = ci + 1) {
                 int c = cKeys[ci];
                 if (c < n.minCol || c > cMax) { continue; }
-                Cell cell = null;
-                if (!rowObj.TryGetCell(c, out cell) || cell == null) { continue; }
+                Cell cell;
+                if (!rowObj.TryGetCell(c, out cell)) { continue; }
                 string k = CondFormatRule.CellDupKey(sheet, r, c, cell);
                 if (k == "") { continue; }
                 int cur = 0;
@@ -711,7 +712,7 @@ public class CondFormatRule {
             if (A1.TryParseCell(cleanRef, out refR, out refC)) {
                 int targetR = absRow ? refR : (refR + dRow);
                 int targetC = absCol ? refC : (refC + dCol);
-                Cell c = sheet.GetCell(targetR, targetC);
+                Cell? c = sheet.GetCell(targetR, targetC);
                 if (c == null || c.kind == CellValueKind.Blank) { isBlank = true; return; }
                 if (c.kind == CellValueKind.Number) { outNum = c.number; isNum = true; return; }
                 if (c.kind == CellValueKind.Text) { outStr = sheet.GetText(targetR, targetC); return; }
@@ -733,14 +734,14 @@ public class CondFormatRule {
             List<int> cKeys = new List<int>();
             foreach (int rIdx in sheet.rows) {
                 if (rIdx < n.minRow || rIdx > rMax) { continue; }
-                Row row = null;
-                if (!sheet.rows.TryGetValue(rIdx, out row) || row == null) { continue; }
+                Row row;
+                if (!sheet.rows.TryGetValue(rIdx, out row)) { continue; }
                 row.CopyColumnIndexes(cKeys);
                 for (int ci = 0; ci < cKeys.Count; ci = ci + 1) {
                     int cIdx = cKeys[ci];
                     if (cIdx < n.minCol || cIdx > cMax) { continue; }
-                    Cell cell = null;
-                    if (!row.TryGetCell(cIdx, out cell) || cell == null || cell.kind != CellValueKind.Number) { continue; }
+                    Cell cell;
+                    if (!row.TryGetCell(cIdx, out cell) || cell.kind != CellValueKind.Number) { continue; }
                     if (!any) { minV = cell.number; maxV = cell.number; any = true; }
                     else {
                         if (cell.number < minV) { minV = cell.number; }
@@ -751,10 +752,10 @@ public class CondFormatRule {
             return;
         }
         for (int r = n.minRow; r <= rMax; r = r + 1) {
-            Row row = sheet.GetRow(r);
+            Row? row = sheet.GetRow(r);
             if (row == null) { continue; }
             for (int c = n.minCol; c <= cMax; c = c + 1) {
-                Cell cell = row.GetCell(c);
+                Cell? cell = row.GetCell(c);
                 if (cell == null || cell.kind != CellValueKind.Number) { continue; }
                 if (!any) { minV = cell.number; maxV = cell.number; any = true; }
                 else {
@@ -851,7 +852,7 @@ public class DataValidationRule {
                 RangeRef n = rr.Normalized();
                 for (int r = n.minRow; r <= n.maxRow && r < n.minRow + 200; r = r + 1) {
                     for (int c = n.minCol; c <= n.maxCol && c < n.minCol + 20; c = c + 1) {
-                        Cell cell = sheet.GetCell(r, c);
+                        Cell? cell = sheet.GetCell(r, c);
                         if (cell == null || cell.kind == CellValueKind.Blank) { continue; }
                         string txt = "";
                         if (cell.kind == CellValueKind.Text) { txt = sheet.GetText(r, c); }
@@ -1142,7 +1143,7 @@ public class SheetChartData {
 
         bool hasHeader = false;
         if (r1 > r0) {
-            Cell hCell = sh.GetCell(r0, valColStart);
+            Cell? hCell = sh.GetCell(r0, valColStart);
             if (hCell != null && hCell.kind == CellValueKind.Text) { hasHeader = true; }
         }
         int startR = hasHeader ? (r0 + 1) : r0;
@@ -1165,7 +1166,7 @@ public class SheetChartData {
             string lbl = "";
             double xv = (double)(d.labels.Count + 1);
             if (hasCat) {
-                Cell lc = sh.GetCell(r, c0);
+                Cell? lc = sh.GetCell(r, c0);
                 if (lc != null) {
                     if (lc.kind == CellValueKind.Number) {
                         xv = lc.number;
@@ -1185,7 +1186,7 @@ public class SheetChartData {
             }
 
             for (int si = 0; si < d.series.Count; si = si + 1) {
-                Cell vc = sh.GetCell(r, valColStart + si);
+                Cell? vc = sh.GetCell(r, valColStart + si);
                 double v = (vc != null && vc.kind == CellValueKind.Number) ? vc.number : 0.0;
                 d.series[si].values.Add(v);
                 if (useSec && si == secSerIdx) {
@@ -1227,7 +1228,7 @@ public class SheetPicture {
     public double wPx;
     public double hPx;
     public string imageExt;
-    public byte[] data;
+    public byte[]? data;
     public string name;
 
     public SheetPicture() {
@@ -1259,10 +1260,11 @@ public class SheetPicture {
         p.wPx = this.wPx;
         p.hPx = this.hPx;
         p.imageExt = this.imageExt;
-        if (this.data != null) {
-            byte[] copy = new byte[this.data.Length];
-            for (int i = 0; i < this.data.Length; i = i + 1) {
-                copy[i] = this.data[i];
+        byte[]? srcData = this.data;
+        if (srcData != null) {
+            byte[] copy = new byte[srcData.Length];
+            for (int i = 0; i < srcData.Length; i = i + 1) {
+                copy[i] = srcData[i];
             }
             p.data = copy;
         }
@@ -1563,14 +1565,14 @@ public class SparklineGroup {
         if (hostSheet == null || item == null) { return; }
         Sheet src = hostSheet;
         if (wb != null && item.dataSheetId > 0 && item.dataSheetId != hostSheet.id) {
-            Sheet other = wb.GetSheet(item.dataSheetId);
+            Sheet? other = wb.GetSheet(item.dataSheetId);
             if (other != null) { src = other; }
         }
         RangeRef r = item.dataRange.Normalized();
         int cnt = 0;
         for (int rr = r.minRow; rr <= r.maxRow && cnt < 256; rr = rr + 1) {
             for (int cc = r.minCol; cc <= r.maxCol && cnt < 256; cc = cc + 1) {
-                Cell cell = src.GetCell(rr, cc);
+                Cell? cell = src.GetCell(rr, cc);
                 if (cell != null && cell.kind == CellValueKind.Number) {
                     vals.Add(cell.number);
                     valid.Add(true);

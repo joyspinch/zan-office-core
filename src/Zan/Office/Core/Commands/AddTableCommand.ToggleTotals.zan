@@ -6,12 +6,12 @@ namespace Zan.Office.Core.Commands;
 // 切换表格汇总行（开启/关闭 totalsRow）。
 public class ToggleTableTotalsCommand : DocumentCommand {
     private string tableName;
-    private TableDef snapshotBefore;
+    private TableDef? snapshotBefore;
     private bool prevModified;
     private int savedRow;
     private List<int> savedCols;
     private List<CellValue> savedVals;
-    private List<string> savedFormulas;
+    private List<string?> savedFormulas;
 
     public ToggleTableTotalsCommand(int sheetId, string tableName) : base("切换表格汇总行", sheetId) {
         this.tableName = tableName;
@@ -20,13 +20,13 @@ public class ToggleTableTotalsCommand : DocumentCommand {
         this.savedRow = 0 - 1;
         this.savedCols = new List<int>();
         this.savedVals = new List<CellValue>();
-        this.savedFormulas = new List<string>();
+        this.savedFormulas = new List<string?>();
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return this.FailWith("sheet not found"); }
-        TableDef tb = sheet.FindTableByName(this.tableName);
+        TableDef? tb = sheet.FindTableByName(this.tableName);
         if (tb == null) { return this.FailWith("table not found: " + this.tableName); }
         if (tb.totalsRowCount == 0) {
             if (tb.range.maxRow + 1 >= Sheet.MaxRows) {
@@ -51,7 +51,7 @@ public class ToggleTableTotalsCommand : DocumentCommand {
             int tr = tb.range.maxRow + 1;
             this.savedRow = tr;
             for (int c = tb.range.minCol; c <= tb.range.maxCol; c = c + 1) {
-                Cell prev = sheet.GetCell(tr, c);
+                Cell? prev = sheet.GetCell(tr, c);
                 this.savedCols.Add(c);
                 this.savedVals.Add(sheet.GetCellValue(tr, c));
                 this.savedFormulas.Add(prev != null ? prev.formula : null);
@@ -74,7 +74,7 @@ public class ToggleTableTotalsCommand : DocumentCommand {
             int tr = tb.TotalsRow();
             this.savedRow = tr;
             for (int c = tb.range.minCol; c <= tb.range.maxCol; c = c + 1) {
-                Cell prev = sheet.GetCell(tr, c);
+                Cell? prev = sheet.GetCell(tr, c);
                 this.savedCols.Add(c);
                 this.savedVals.Add(sheet.GetCellValue(tr, c));
                 this.savedFormulas.Add(prev != null ? prev.formula : null);
@@ -94,12 +94,13 @@ public class ToggleTableTotalsCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
-        if (sheet == null || this.snapshotBefore == null) { return; }
+        Sheet? sheet = doc.GetSheet(this.sheetId);
+        TableDef? snap = this.snapshotBefore;
+        if (sheet == null || snap == null) { return; }
         if (sheet.tables == null) { return; }
         for (int i = 0; i < sheet.tables.Count; i = i + 1) {
             TableDef cur = sheet.tables[i];
-            if (cur != null && cur.id == this.snapshotBefore.id) {
+            if (cur != null && cur.id == snap.id) {
                 if (this.savedRow >= 0) {
                     for (int k = 0; k < this.savedCols.Count; k = k + 1) {
                         int c = this.savedCols[k];
@@ -107,7 +108,7 @@ public class ToggleTableTotalsCommand : DocumentCommand {
                         sheet.SetFormulaCore(this.savedRow, c, this.savedFormulas[k]);
                     }
                 }
-                sheet.tables[i] = this.snapshotBefore.Clone();
+                sheet.tables[i] = snap.Clone();
                 sheet.tablesModified = this.prevModified;
                 return;
             }

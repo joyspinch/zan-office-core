@@ -5,7 +5,7 @@ namespace Zan.Office.Core.Commands;
 // 替换工作表迷你图组列表（支持添加/删除与一步撤销）。
 public class ReplaceSparklinesCommand : DocumentCommand {
     private List<SparklineGroup> nextList;
-    private List<SparklineGroup> oldList;
+    private List<SparklineGroup>? oldList;
     private bool oldModified;
 
     public ReplaceSparklinesCommand(int sheetId, List<SparklineGroup> nextList, string label)
@@ -15,7 +15,7 @@ public class ReplaceSparklinesCommand : DocumentCommand {
         this.oldModified = false;
     }
 
-    private static List<SparklineGroup> CloneList(List<SparklineGroup> src) {
+    private static List<SparklineGroup> CloneList(List<SparklineGroup>? src) {
         List<SparklineGroup> dst = new List<SparklineGroup>();
         if (src == null) { return dst; }
         for (int i = 0; i < src.Count; i = i + 1) {
@@ -25,7 +25,7 @@ public class ReplaceSparklinesCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet s = doc.GetSheet(this.sheetId);
+        Sheet? s = doc.GetSheet(this.sheetId);
         if (s == null) { return this.FailWith("sheet not found"); }
         this.oldList = ReplaceSparklinesCommand.CloneList(s.sparklines);
         this.oldModified = s.sparklinesModified;
@@ -36,7 +36,7 @@ public class ReplaceSparklinesCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet s = doc.GetSheet(this.sheetId);
+        Sheet? s = doc.GetSheet(this.sheetId);
         if (s == null) { return; }
         s.sparklines = ReplaceSparklinesCommand.CloneList(this.oldList);
         s.sparklinesModified = this.oldModified;

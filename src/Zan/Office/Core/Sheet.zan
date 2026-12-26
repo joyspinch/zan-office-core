@@ -130,8 +130,8 @@ public class Sheet : PivotInput {
     public override int Revision() { return this.dataRevision; }
     public override bool HasRow(int row) { return this.rows.ContainsKey(row); }
 
-    internal override Cell ReadPivotCell(int row, int col, out string text) {
-        Cell cell = this.GetCell(row, col);
+    internal override Cell? ReadPivotCell(int row, int col, out string text) {
+        Cell? cell = this.GetCell(row, col);
         text = cell != null && cell.kind == CellValueKind.Text && cell.textId >= 0 ? this.strings.Get(cell.textId) : "";
         return cell;
     }
@@ -143,13 +143,13 @@ public class Sheet : PivotInput {
     private int cellEditCount;
 
     public int TrackCellEdits() {
-        if (this.cellEdits == null) { this.cellEdits = new long[Sheet.EditCapacity]; }
+        if (this.cellEdits.Length == 0) { this.cellEdits = new long[Sheet.EditCapacity]; }
         return this.dataRevision;
     }
 
     // 返回版本之后的实际写入（含公式重算和溢出子格）。缺失任一版本时不能局部刷新。
-    public List<long> CellEditsSince(int revision) {
-        if (this.cellEdits == null || revision > this.dataRevision) { return null; }
+    public List<long>? CellEditsSince(int revision) {
+        if (this.cellEdits.Length == 0 || revision > this.dataRevision) { return null; }
         if (revision == this.dataRevision) { return new List<long>(); }
         if (this.lastCellRevision != this.dataRevision
             || (long)this.dataRevision - (long)revision > (long)this.cellEditCount) { return null; }
@@ -164,7 +164,7 @@ public class Sheet : PivotInput {
 
     private void NoteCellEdit(int row, int col) {
         this.RecordPivotEdit(row);
-        if (this.cellEdits != null) {
+        if (this.cellEdits.Length > 0) {
             if (this.lastCellRevision != this.dataRevision) { this.cellEditCount = 0; }
             this.cellEdits[this.dataRevision & (Sheet.EditCapacity - 1)] = Sheet.PackCellKey(row, col);
             this.lastCellRevision = this.dataRevision + 1;
@@ -262,6 +262,7 @@ public class Sheet : PivotInput {
         this.protectionModified = false;
         this.sparklines = new List<SparklineGroup>();
         this.sparklinesModified = false;
+        this.cellEdits = new long[0];
     }
 
     // ---- 行/列记录 ----
@@ -289,12 +290,12 @@ public class Sheet : PivotInput {
     }
 
     // 读取单元格局部富文本（仅当拼串仍与当前单元格文本一致时返回）。
-    public List<CellRichRun> GetCellRichRuns(int row, int col) {
-        if (this.richTextRuns == null || this.richTextRuns.Count == 0) { return null; }
+    public List<CellRichRun>? GetCellRichRuns(int row, int col) {
+        if (this.richTextRuns.Count == 0) { return null; }
         long rk = Sheet.RichKey(row, col);
-        List<CellRichRun> runs = null;
-        if (!this.richTextRuns.TryGetValue(rk, out runs) || runs == null || runs.Count == 0) { return null; }
-        Cell c = this.GetCell(row, col);
+        List<CellRichRun> runs;
+        if (!this.richTextRuns.TryGetValue(rk, out runs) || runs.Count == 0) { return null; }
+        Cell? c = this.GetCell(row, col);
         if (c == null || c.kind != CellValueKind.Text) { return null; }
         string curTxt = this.GetText(row, col);
         if (CellRichRun.PlainText(runs) != curTxt) { return null; }
@@ -309,8 +310,8 @@ public class Sheet : PivotInput {
     }
 
     // 取行记录；不存在返回 null（稀疏）。
-    public Row GetRow(int rowIndex) {
-        Row r = null;
+    public Row? GetRow(int rowIndex) {
+        Row r;
         if (this.rows.TryGetValue(rowIndex, out r)) {
             return r;
         }
@@ -320,7 +321,7 @@ public class Sheet : PivotInput {
     // 取或建行记录；顺带推进 maxRow 上界（所有行记录的创建都过这里——maxRow 是
     // "任何记录"的上界，不只是单元格，行高/行样式行也算用过）。
     public Row EnsureRow(int rowIndex) {
-        Row r = null;
+        Row r;
         if (this.rows.TryGetValue(rowIndex, out r)) {
             return r;
         }
@@ -331,8 +332,8 @@ public class Sheet : PivotInput {
     }
 
     // 取列记录；不存在返回 null。
-    public Column GetColumn(int colIndex) {
-        Column c = null;
+    public Column? GetColumn(int colIndex) {
+        Column c;
         if (this.cols.TryGetValue(colIndex, out c)) {
             return c;
         }
@@ -341,7 +342,7 @@ public class Sheet : PivotInput {
 
     // 取或建列记录；顺带推进 maxCol 上界（口径同 EnsureRow）。
     public Column EnsureColumn(int colIndex) {
-        Column c = null;
+        Column c;
         if (this.cols.TryGetValue(colIndex, out c)) {
             return c;
         }
@@ -354,8 +355,8 @@ public class Sheet : PivotInput {
     // ---- 单元格读取 ----
 
     // 取单元格记录；不存在返回 null（调用方判空——编译期强制）。
-    public Cell GetCell(int row, int col) {
-        Row r = this.GetRow(row);
+    public Cell? GetCell(int row, int col) {
+        Row? r = this.GetRow(row);
         if (r == null) { return null; }
         return r.GetCell(col);
     }
@@ -370,21 +371,21 @@ public class Sheet : PivotInput {
 
     // 值种类（无分配快速路径——UI 每帧取种类走这里）。
     public CellValueKind GetKind(int row, int col) {
-        Cell c = this.GetCell(row, col);
+        Cell? c = this.GetCell(row, col);
         if (c == null) { return CellValueKind.Blank; }
         return c.kind;
     }
 
     // 数字值（非数字返回 0——先 GetKind 判种类再取值是正规姿势）。
     public double GetNumber(int row, int col) {
-        Cell c = this.GetCell(row, col);
+        Cell? c = this.GetCell(row, col);
         if (c == null || c.kind != CellValueKind.Number) { return 0.0; }
         return c.number;
     }
 
     // 文本值（非文本返回空串）。
     public string GetText(int row, int col) {
-        Cell c = this.GetCell(row, col);
+        Cell? c = this.GetCell(row, col);
         if (c == null || c.kind != CellValueKind.Text) { return ""; }
         if (c.textId < 0) { return ""; }
         return this.strings.Get(c.textId);
@@ -392,21 +393,21 @@ public class Sheet : PivotInput {
 
     // 布尔值（非布尔返回 false）。
     public bool GetBool(int row, int col) {
-        Cell c = this.GetCell(row, col);
+        Cell? c = this.GetCell(row, col);
         if (c == null || c.kind != CellValueKind.Bool) { return false; }
         return c.flag;
     }
 
     // 错误码（非错误返回 None）。
     public CellError GetError(int row, int col) {
-        Cell c = this.GetCell(row, col);
+        Cell? c = this.GetCell(row, col);
         if (c == null || c.kind != CellValueKind.Error) { return CellError.None; }
         return c.err;
     }
 
     // 错误补充信息（非错误返回空串）。
     public string GetErrorInfo(int row, int col) {
-        Cell c = this.GetCell(row, col);
+        Cell? c = this.GetCell(row, col);
         if (c == null || c.kind != CellValueKind.Error) { return ""; }
         if (c.textId < 0) { return ""; }
         return this.strings.Get(c.textId);
@@ -414,7 +415,7 @@ public class Sheet : PivotInput {
 
     // 完整值对象（每次新建；批量拷贝/存盘用，热路径用上面的无分配取值器）。
     public override CellValue GetCellValue(int row, int col) {
-        Cell c = this.GetCell(row, col);
+        Cell? c = this.GetCell(row, col);
         if (c == null || c.kind == CellValueKind.Blank) { return CellValue.Blank(); }
         CellValue v = new CellValue(c.kind);
         v.number = c.number;
@@ -426,25 +427,25 @@ public class Sheet : PivotInput {
 
     // 样式 id（0 = 默认）。
     public int GetStyleId(int row, int col) {
-        Cell c = this.GetCell(row, col);
+        Cell? c = this.GetCell(row, col);
         if (c == null) { return 0; }
         return c.styleId;
     }
 
     // 有效样式 id（按 ECMA-376 继承链：单元格 -> 行 -> 列 -> 默认 0）。
     public int EffectiveStyleIdAt(int row, int col) {
-        Cell c = this.GetCell(row, col);
+        Cell? c = this.GetCell(row, col);
         if (c != null && c.styleId != 0) { return c.styleId; }
-        Row r = this.GetRow(row);
+        Row? r = this.GetRow(row);
         if (r != null && r.styleId != 0) { return r.styleId; }
-        Column cl = this.GetColumn(col);
+        Column? cl = this.GetColumn(col);
         if (cl != null && cl.styleId != 0) { return cl.styleId; }
         return 0;
     }
 
     // 公式文本（无公式返回 null）。
-    public string GetFormula(int row, int col) {
-        Cell c = this.GetCell(row, col);
+    public string? GetFormula(int row, int col) {
+        Cell? c = this.GetCell(row, col);
         if (c == null) { return null; }
         return c.formula;
     }
@@ -487,7 +488,7 @@ public class Sheet : PivotInput {
 
     private void SetCellValueRaw(int row, int col, CellValue v) {
         if (v.kind == CellValueKind.Blank) {
-            Cell c = this.GetCell(row, col);
+            Cell? c = this.GetCell(row, col);
             if (c == null) { return; }
             c.kind = CellValueKind.Blank;
             c.number = 0.0;
@@ -520,7 +521,7 @@ public class Sheet : PivotInput {
     }
 
     // 设公式文本（null = 清除；不动缓存值——重算由上层引擎负责）。
-    public void SetFormulaCore(int row, int col, string formula) {
+    public void SetFormulaCore(int row, int col, string? formula) {
         Cell c = this.EnsureCell(row, col);
         c.formula = formula;
         this.PruneCell(row, col);
@@ -529,7 +530,7 @@ public class Sheet : PivotInput {
 
     // 清除公式文本（不动缓存值；若格已空则自动回收）。
     public void ClearFormulaCore(int row, int col) {
-        Cell c = this.GetCell(row, col);
+        Cell? c = this.GetCell(row, col);
         if (c == null) { return; }
         c.formula = null;
         this.PruneCell(row, col);
@@ -549,7 +550,7 @@ public class Sheet : PivotInput {
 
     // 清自定义行高（回落 defaultRowHeight；行记录若无其他属性则回收）。
     public void ClearRowHeight(int row) {
-        Row r = this.GetRow(row);
+        Row? r = this.GetRow(row);
         if (r == null) { return; }
         r.customHeight = false;
         r.height = 0.0;
@@ -569,7 +570,7 @@ public class Sheet : PivotInput {
 
     // 清自定义列宽。
     public void ClearColWidth(int col) {
-        Column c = this.GetColumn(col);
+        Column? c = this.GetColumn(col);
         if (c == null) { return; }
         c.customWidth = false;
         c.width = 0.0;
@@ -578,14 +579,14 @@ public class Sheet : PivotInput {
 
     // 生效列宽（自定义或默认）。
     public double GetColWidth(int col) {
-        Column c = this.GetColumn(col);
+        Column? c = this.GetColumn(col);
         if (c == null || !c.customWidth) { return this.defaultColWidth; }
         return c.width;
     }
 
     // 生效行高（自定义或默认）。
     public double GetRowHeight(int row) {
-        Row r = this.GetRow(row);
+        Row? r = this.GetRow(row);
         if (r == null || !r.customHeight) { return this.defaultRowHeight; }
         return r.height;
     }
@@ -616,8 +617,8 @@ public class Sheet : PivotInput {
     public long CellCount() {
         long n = 0;
         foreach (int rk in this.rows) {
-            Row r = null;
-            if (this.rows.TryGetValue(rk, out r) && r != null) {
+            Row r;
+            if (this.rows.TryGetValue(rk, out r)) {
                 n = n + r.CellCount;
             }
         }
@@ -630,8 +631,7 @@ public class Sheet : PivotInput {
     }
 
     // 查找覆盖指定格的首条数据验证规则。
-    public DataValidationRule FindValidation(int row, int col) {
-        if (this.validations == null) { return null; }
+    public DataValidationRule? FindValidation(int row, int col) {
         for (int i = this.validations.Count - 1; i >= 0; i = i - 1) {
             if (this.validations[i].Contains(row, col)) {
                 return this.validations[i];
@@ -641,7 +641,7 @@ public class Sheet : PivotInput {
     }
 
     // 查找指定格批注；无批注返回 null。
-    public CellComment FindComment(int row, int col) {
+    public CellComment? FindComment(int row, int col) {
         if (this.comments == null) { return null; }
         for (int i = 0; i < this.comments.Count; i = i + 1) {
             CellComment cm = this.comments[i];
@@ -675,7 +675,7 @@ public class Sheet : PivotInput {
     }
 
     // 查找指定格超链接；无则返回 null。
-    public SheetHyperlink FindHyperlink(int row, int col) {
+    public SheetHyperlink? FindHyperlink(int row, int col) {
         if (this.hyperlinks == null) { return null; }
         for (int i = this.hyperlinks.Count - 1; i >= 0; i = i - 1) {
             SheetHyperlink hl = this.hyperlinks[i];
@@ -706,34 +706,31 @@ public class Sheet : PivotInput {
         this.hyperlinksModified = true;
     }
 
-    public PivotTableDef FindPivotAt(int row, int col) {
-        if (this.pivotTables == null) { return null; }
+    public PivotTableDef? FindPivotAt(int row, int col) {
         for (int i = this.pivotTables.Count - 1; i >= 0; i = i - 1) {
             PivotTableDef pt = this.pivotTables[i];
-            if (pt != null && pt.ContainsCell(row, col)) { return pt; }
+            if (pt.ContainsCell(row, col)) { return pt; }
         }
         return null;
     }
 
     public int FindPivotIndexAt(int row, int col) {
-        if (this.pivotTables == null) { return 0 - 1; }
         for (int i = this.pivotTables.Count - 1; i >= 0; i = i - 1) {
             PivotTableDef pt = this.pivotTables[i];
-            if (pt != null && pt.ContainsCell(row, col)) { return i; }
+            if (pt.ContainsCell(row, col)) { return i; }
         }
         return 0 - 1;
     }
 
-    public TableDef FindTableAt(int row, int col) {
-        if (this.tables == null) { return null; }
+    public TableDef? FindTableAt(int row, int col) {
         for (int i = this.tables.Count - 1; i >= 0; i = i - 1) {
             TableDef tb = this.tables[i];
-            if (tb != null && tb.Contains(row, col)) { return tb; }
+            if (tb.Contains(row, col)) { return tb; }
         }
         return null;
     }
 
-    public TableDef FindTableByName(string name) {
+    public TableDef? FindTableByName(string name) {
         if (this.tables == null || name == null || name.Length == 0) { return null; }
         string low = name.Trim().ToLower();
         for (int i = 0; i < this.tables.Count; i = i + 1) {
@@ -909,10 +906,13 @@ public class Sheet : PivotInput {
         return st != null && st.hidden;
     }
 
+    private static SparklineGroup EmptySparklineGroup = new SparklineGroup();
+    private static SparklineItem EmptySparklineItem = new SparklineItem();
+
     public bool FindSparkline(int row, int col, out SparklineGroup outGroup, out SparklineItem outItem) {
-        outGroup = null;
-        outItem = null;
-        if (this.sparklines == null || this.sparklines.Count == 0) { return false; }
+        outGroup = Sheet.EmptySparklineGroup;
+        outItem = Sheet.EmptySparklineItem;
+        if (this.sparklines.Count == 0) { return false; }
         for (int gi = this.sparklines.Count - 1; gi >= 0; gi = gi - 1) {
             SparklineGroup g = this.sparklines[gi];
             if (g == null || g.items == null) { continue; }
@@ -1070,9 +1070,9 @@ public class Sheet : PivotInput {
 
     // 摘除"空"单元格记录；行记录随之也可能回收。
     private void PruneCell(int row, int col) {
-        Row r = this.GetRow(row);
+        Row? r = this.GetRow(row);
         if (r == null) { return; }
-        Cell c = r.GetCell(col);
+        Cell? c = r.GetCell(col);
         if (c == null) { return; }
         if (!c.IsEmpty()) { return; }
         r.RemoveCell(col);
@@ -1081,7 +1081,7 @@ public class Sheet : PivotInput {
 
     // 行记录无内容且无行级属性时回收。
     private void PruneRow(int row) {
-        Row r = this.GetRow(row);
+        Row? r = this.GetRow(row);
         if (r == null) { return; }
         if (!r.IsEmpty()) { return; }
         if (r.customHeight || r.hidden || r.styleId != 0) { return; }

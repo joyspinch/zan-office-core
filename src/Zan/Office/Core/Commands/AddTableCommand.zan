@@ -26,7 +26,7 @@ public class AddTableCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return this.FailWith("sheet not found"); }
         if (!this.range.IsNormalized() || this.range.minRow < 0 || this.range.minCol < 0
             || this.range.maxRow >= Sheet.MaxRows || this.range.maxCol >= Sheet.MaxCols) {
@@ -61,7 +61,7 @@ public class AddTableCommand : DocumentCommand {
         int hdrRow = tb.HeaderRow();
         for (int i = 0; i < tb.columns.Count; i = i + 1) {
             int col = this.range.minCol + i;
-            Cell hc = sheet.GetCell(hdrRow, col);
+            Cell? hc = sheet.GetCell(hdrRow, col);
             if (hc == null || (hc.kind == CellValueKind.Blank && !hc.HasFormula)) {
                 this.wroteHeaderCols.Add(col);
                 this.prevHeaderVals.Add(hc == null ? CellValue.Blank() : sheet.GetCellValue(hdrRow, col));
@@ -77,7 +77,7 @@ public class AddTableCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return; }
         if (sheet.tables != null) {
             for (int i = sheet.tables.Count - 1; i >= 0; i = i - 1) {

@@ -14,7 +14,7 @@ public class SetCellValueCommand : DocumentCommand {
     private int col;
     private CellValue value;
     private CellValue old;
-    private string oldFormula;
+    private string? oldFormula;
     public bool preserveFormula;
 
     public SetCellValueCommand(int sheetId, int row, int col, CellValue value) : base("输入", sheetId) {
@@ -34,12 +34,12 @@ public class SetCellValueCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
         if (this.row < 0 || this.row >= Sheet.MaxRows || this.col < 0 || this.col >= Sheet.MaxCols) {
             return this.FailWith("cell out of range");
         }
-        Cell prev = sheet.GetCell(this.row, this.col);
+        Cell? prev = sheet.GetCell(this.row, this.col);
         this.old = sheet.GetCellValue(this.row, this.col);
         this.oldFormula = (!this.preserveFormula && prev != null) ? prev.formula : null;
         sheet.SetCellValue(this.row, this.col, this.value);
@@ -52,7 +52,7 @@ public class SetCellValueCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return; }
         sheet.SetCellValue(this.row, this.col, this.old);
         if (!this.preserveFormula && this.oldFormula != null) {
@@ -63,14 +63,14 @@ public class SetCellValueCommand : DocumentCommand {
     // 合并条件：同为设值命令且目标同一单元格（合并后撤销回到第一次输入前的值）。
     public override bool CanMerge(DocumentCommand next) {
         if (this.preserveFormula) { return false; }
-        SetCellValueCommand v = next as SetCellValueCommand;
+        SetCellValueCommand? v = next as SetCellValueCommand;
         if (v == null || v.preserveFormula) { return false; }
         return v.sheetId == this.sheetId && v.row == this.row && v.col == this.col;
     }
 
     // 吸收新值：旧值保持第一次的快照，目标值换成最新输入。
     public override void Merge(DocumentCommand next) {
-        SetCellValueCommand v = next as SetCellValueCommand;
+        SetCellValueCommand? v = next as SetCellValueCommand;
         if (v == null) { return; }
         this.value = v.value;
     }

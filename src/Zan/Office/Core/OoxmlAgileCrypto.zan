@@ -21,7 +21,7 @@ public static class OoxmlAgileCrypto {
         return r.HasStream("EncryptionInfo") && r.HasStream("EncryptedPackage");
     }
 
-    static byte[] RandBytes(int n) {
+    static byte[]? RandBytes(int n) {
         byte[] b = new byte[n];
         int got = RandomNumberGenerator.Fill(b, n);
         if (got < n) { return null; }
@@ -91,7 +91,7 @@ public static class OoxmlAgileCrypto {
         return 0;
     }
 
-    static byte[] ComputeHash(string alg, byte[] data, int len) {
+    static byte[]? ComputeHash(string alg, byte[] data, int len) {
         string a = alg == null ? "" : alg.ToUpper();
         string s = "";
         if (data != null && len > 0) { s = data; }
@@ -102,7 +102,7 @@ public static class OoxmlAgileCrypto {
         return null;
     }
 
-    static byte[] ComputeHmac(string alg, byte[] key, byte[] msg) {
+    static byte[]? ComputeHmac(string alg, byte[] key, byte[] msg) {
         string a = alg == null ? "" : alg.ToUpper();
         if (a == "SHA256" || a == "SHA-256") { return Hmac.Sha256(key, msg); }
         if (a == "SHA1" || a == "SHA-1") { return Hmac.Sha1(key, msg); }
@@ -113,7 +113,7 @@ public static class OoxmlAgileCrypto {
         byte[] k0 = new byte[blockSize];
         if (key != null) {
             if (key.Length > blockSize) {
-                byte[] hk = OoxmlAgileCrypto.ComputeHash(a, key, key.Length);
+                byte[]? hk = OoxmlAgileCrypto.ComputeHash(a, key, key.Length);
                 if (hk == null) { return null; }
                 for (int i = 0; i < dlen && i < hk.Length; i = i + 1) { k0[i] = hk[i]; }
             } else {
@@ -124,7 +124,8 @@ public static class OoxmlAgileCrypto {
         byte[] inner = new byte[blockSize + mLen];
         for (int i = 0; i < blockSize; i = i + 1) { inner[i] = (byte)((k0[i] & 255) ^ 0x36); }
         for (int i = 0; i < mLen; i = i + 1) { inner[blockSize + i] = msg[i]; }
-        byte[] ih = OoxmlAgileCrypto.ComputeHash(a, inner, inner.Length);
+        byte[]? ih = OoxmlAgileCrypto.ComputeHash(a, inner, inner.Length);
+        if (ih == null || ih.Length < dlen) { return null; }
         byte[] outer = new byte[blockSize + dlen];
         for (int i = 0; i < blockSize; i = i + 1) { outer[i] = (byte)((k0[i] & 255) ^ 0x5c); }
         for (int i = 0; i < dlen; i = i + 1) { outer[blockSize + i] = ih[i]; }
@@ -151,20 +152,20 @@ public static class OoxmlAgileCrypto {
     }
 
     // AES-CBC 无填充加密（输入自动补零至 16B 倍数，借助硬件 AES-NI 截去尾块 PKCS#7）。
-    static byte[] AesCbcEncryptNoPad(byte[] key, byte[] iv, byte[] plain) {
+    static byte[]? AesCbcEncryptNoPad(byte[] key, byte[] iv, byte[] plain) {
         byte[] p = OoxmlAgileCrypto.PadZero16(plain);
         string ks = key;
         string ivs = iv;
         string ps = p;
         List<int> outLen = new List<int>();
         outLen.Add(0);
-        byte[] enc = Aes.EncryptCbc(ks, key.Length, ivs, ps, p.Length, outLen);
+        byte[]? enc = Aes.EncryptCbc(ks, key.Length, ivs, ps, p.Length, outLen);
         if (enc == null || outLen[0] < p.Length) { return null; }
         return OoxmlAgileCrypto.SliceBytes(enc, p.Length);
     }
 
     // AES-CBC 无填充解密（末尾追加一块加密的 0x10..0x10 XOR C_last，以走硬件 AES-NI DecryptCbc）。
-    static byte[] AesCbcDecryptNoPad(byte[] key, byte[] iv, byte[] cipher) {
+    static byte[]? AesCbcDecryptNoPad(byte[] key, byte[] iv, byte[] cipher) {
         if (cipher == null || cipher.Length == 0 || (cipher.Length % 16) != 0) { return new byte[0]; }
         int n = cipher.Length;
         byte[] synthIn = new byte[16];
@@ -183,13 +184,13 @@ public static class OoxmlAgileCrypto {
         string augStr = aug;
         List<int> outLen = new List<int>();
         outLen.Add(0);
-        byte[] dec = Aes.DecryptCbc(ks, key.Length, ivs, augStr, aug.Length, outLen);
+        byte[]? dec = Aes.DecryptCbc(ks, key.Length, ivs, augStr, aug.Length, outLen);
         if (dec == null || outLen[0] != n) { return null; }
         return OoxmlAgileCrypto.SliceBytes(dec, n);
     }
 
     // Wave 49：AES-ECB 无填充加密（MS-OFFCRYPTO Standard Encryption 2.3.4.5）。
-    static byte[] AesEcbEncryptNoPad(byte[] key, byte[] plain) {
+    static byte[]? AesEcbEncryptNoPad(byte[] key, byte[] plain) {
         byte[] p = OoxmlAgileCrypto.PadZero16(plain);
         int n = p.Length;
         byte[] outb = new byte[n];
@@ -206,10 +207,10 @@ public static class OoxmlAgileCrypto {
     }
 
     // Wave 49：AES-ECB 无填充解密（硬件 AES-NI 加速：IV=0 做 CBC 解密再对块 k>=1 异或 C_{k-1}）。
-    static byte[] AesEcbDecryptNoPad(byte[] key, byte[] cipher) {
+    static byte[]? AesEcbDecryptNoPad(byte[] key, byte[] cipher) {
         if (cipher == null || cipher.Length == 0 || (cipher.Length % 16) != 0) { return new byte[0]; }
         byte[] zeroIv = new byte[16];
-        byte[] cbcDec = OoxmlAgileCrypto.AesCbcDecryptNoPad(key, zeroIv, cipher);
+        byte[]? cbcDec = OoxmlAgileCrypto.AesCbcDecryptNoPad(key, zeroIv, cipher);
         if (cbcDec == null || cbcDec.Length != cipher.Length) { return null; }
         for (int i = 16; i < cbcDec.Length; i = i + 1) {
             cbcDec[i] = (byte)((cbcDec[i] & 255) ^ (cipher[i - 16] & 255));
@@ -230,13 +231,13 @@ public static class OoxmlAgileCrypto {
     }
 
     // MS-OFFCRYPTO 2.3.4.7 Standard Encryption 密钥派生（SHA-1 50000 轮 + 0x36/0x5C 扩展）。
-    static byte[] DeriveStandardKey(byte[] salt, string password, int keyBytes) {
-        byte[] hIter = OoxmlAgileCrypto.DeriveIteratedHash("SHA1", salt, password, 50000);
+    static byte[]? DeriveStandardKey(byte[] salt, string password, int keyBytes) {
+        byte[]? hIter = OoxmlAgileCrypto.DeriveIteratedHash("SHA1", salt, password, 50000);
         if (hIter == null || hIter.Length != 20) { return null; }
         byte[] blk = new byte[24];
         for (int i = 0; i < 20; i = i + 1) { blk[i] = hIter[i]; }
         // blockNumber = 0 (LE32) 已默认为 0
-        byte[] hFinal = OoxmlAgileCrypto.ComputeHash("SHA1", blk, 24);
+        byte[]? hFinal = OoxmlAgileCrypto.ComputeHash("SHA1", blk, 24);
         if (hFinal == null || hFinal.Length < 20) { return null; }
         byte[] buf1 = new byte[64];
         byte[] buf2 = new byte[64];
@@ -248,8 +249,8 @@ public static class OoxmlAgileCrypto {
             buf1[i] = (byte)((buf1[i] & 255) ^ (hFinal[i] & 255));
             buf2[i] = (byte)((buf2[i] & 255) ^ (hFinal[i] & 255));
         }
-        byte[] x1 = OoxmlAgileCrypto.ComputeHash("SHA1", buf1, 64);
-        byte[] x2 = OoxmlAgileCrypto.ComputeHash("SHA1", buf2, 64);
+        byte[]? x1 = OoxmlAgileCrypto.ComputeHash("SHA1", buf1, 64);
+        byte[]? x2 = OoxmlAgileCrypto.ComputeHash("SHA1", buf2, 64);
         if (x1 == null || x1.Length < 20 || x2 == null || x2.Length < 20) { return null; }
         byte[] outKey = new byte[keyBytes];
         for (int i = 0; i < keyBytes; i = i + 1) {
@@ -259,7 +260,7 @@ public static class OoxmlAgileCrypto {
     }
 
     // MS-OFFCRYPTO 2.3.4.5 Standard Encryption 解密（Office 2007 3.2/4.2，AES-128/192/256 ECB + SHA-1）。
-    static byte[] DecryptStandard(byte[] encInfo, byte[] encPkg, string password, out string err) {
+    static byte[]? DecryptStandard(byte[] encInfo, byte[] encPkg, string password, out string err) {
         err = "";
         if (password == null || password == "") {
             err = "encrypted: 文档已加密，请输入打开密码";
@@ -311,18 +312,18 @@ public static class OoxmlAgileCrypto {
         byte[] encVerifierHash = OoxmlAgileCrypto.SubBytes(encInfo, verOff + 40, 32);
 
         int keyBytes = keyBits / 8;
-        byte[] key = OoxmlAgileCrypto.DeriveStandardKey(salt, password, keyBytes);
+        byte[]? key = OoxmlAgileCrypto.DeriveStandardKey(salt, password, keyBytes);
         if (key == null) {
             err = "crypto: Standard 密钥派生失败";
             return null;
         }
-        byte[] decVer = OoxmlAgileCrypto.AesEcbDecryptNoPad(key, encVerifier);
-        byte[] decVerHash = OoxmlAgileCrypto.AesEcbDecryptNoPad(key, encVerifierHash);
+        byte[]? decVer = OoxmlAgileCrypto.AesEcbDecryptNoPad(key, encVerifier);
+        byte[]? decVerHash = OoxmlAgileCrypto.AesEcbDecryptNoPad(key, encVerifierHash);
         if (decVer == null || decVer.Length != 16 || decVerHash == null || decVerHash.Length < 20) {
             err = "crypto: Standard 验证器解密失败";
             return null;
         }
-        byte[] calcHash = OoxmlAgileCrypto.ComputeHash("SHA1", decVer, 16);
+        byte[]? calcHash = OoxmlAgileCrypto.ComputeHash("SHA1", decVer, 16);
         if (calcHash == null || calcHash.Length < 20 || !OoxmlAgileCrypto.ConstTimeEqual(calcHash, decVerHash, 20)) {
             err = "wrong_password: 密码错误";
             return null;
@@ -339,7 +340,7 @@ public static class OoxmlAgileCrypto {
             return null;
         }
         byte[] cipher = OoxmlAgileCrypto.SubBytes(encPkg, 8, cipherLen);
-        byte[] plainAll = OoxmlAgileCrypto.AesEcbDecryptNoPad(key, cipher);
+        byte[]? plainAll = OoxmlAgileCrypto.AesEcbDecryptNoPad(key, cipher);
         if (plainAll == null || plainAll.Length < (int)origSize) {
             err = "crypto: Standard EncryptedPackage 解密失败";
             return null;
@@ -348,22 +349,22 @@ public static class OoxmlAgileCrypto {
     }
 
     // Wave 49：构造标准 Office 2007 Standard Encryption (3.2, AES-128-ECB + SHA-1) 容器（供兼容测试与导出）。
-    public static byte[] EncryptStandard(byte[] zipBytes, string password, out string err) {
+    public static byte[]? EncryptStandard(byte[] zipBytes, string password, out string err) {
         err = "";
         if (zipBytes == null || zipBytes.Length == 0) { err = "crypto: 明文为空"; return null; }
         if (password == null || password == "") { err = "crypto: 密码为空"; return null; }
-        byte[] salt = OoxmlAgileCrypto.RandBytes(16);
-        byte[] verifier = OoxmlAgileCrypto.RandBytes(16);
+        byte[]? salt = OoxmlAgileCrypto.RandBytes(16);
+        byte[]? verifier = OoxmlAgileCrypto.RandBytes(16);
         if (salt == null || verifier == null) { err = "crypto: 随机数生成失败"; return null; }
-        byte[] key = OoxmlAgileCrypto.DeriveStandardKey(salt, password, 16);
+        byte[]? key = OoxmlAgileCrypto.DeriveStandardKey(salt, password, 16);
         if (key == null) { err = "crypto: Standard 密钥派生失败"; return null; }
-        byte[] verHash = OoxmlAgileCrypto.ComputeHash("SHA1", verifier, 16);
+        byte[]? verHash = OoxmlAgileCrypto.ComputeHash("SHA1", verifier, 16);
         if (verHash == null || verHash.Length < 20) { err = "crypto: SHA1 失败"; return null; }
         byte[] verHashPad = new byte[32];
         for (int i = 0; i < 20; i = i + 1) { verHashPad[i] = verHash[i]; }
-        byte[] encVer = OoxmlAgileCrypto.AesEcbEncryptNoPad(key, verifier);
-        byte[] encVerHash = OoxmlAgileCrypto.AesEcbEncryptNoPad(key, verHashPad);
-        byte[] encBody = OoxmlAgileCrypto.AesEcbEncryptNoPad(key, zipBytes);
+        byte[]? encVer = OoxmlAgileCrypto.AesEcbEncryptNoPad(key, verifier);
+        byte[]? encVerHash = OoxmlAgileCrypto.AesEcbEncryptNoPad(key, verHashPad);
+        byte[]? encBody = OoxmlAgileCrypto.AesEcbEncryptNoPad(key, zipBytes);
         if (encVer == null || encVerHash == null || encBody == null) {
             err = "crypto: Standard AES-ECB 加密失败";
             return null;
@@ -401,13 +402,14 @@ public static class OoxmlAgileCrypto {
     }
 
     // MS-OFFCRYPTO 2.3.4.11 口令派生基哈希：H_{spin}（原地复用 4+hashLen 缓冲避免高迭代分配）。
-    static byte[] DeriveIteratedHash(string hashAlg, byte[] salt, string password, int spinCount) {
+    static byte[]? DeriveIteratedHash(string hashAlg, byte[] salt, string password, int spinCount) {
         int hLen = OoxmlAgileCrypto.HashLengthForAlg(hashAlg);
         if (hLen <= 0) { return null; }
         byte[] pwUtf16 = OoxmlAgileCrypto.Utf16LeBytes(password);
         byte[] init = OoxmlAgileCrypto.ConcatBytes(salt, pwUtf16);
-        byte[] h = OoxmlAgileCrypto.ComputeHash(hashAlg, init, init.Length);
-        if (h == null || h.Length < hLen) { return null; }
+        byte[]? h0 = OoxmlAgileCrypto.ComputeHash(hashAlg, init, init.Length);
+        if (h0 == null || h0.Length < hLen) { return null; }
+        byte[] h = h0;
 
         byte[] roundBuf = new byte[4 + hLen];
         for (int i = 0; i < spinCount; i = i + 1) {
@@ -416,33 +418,36 @@ public static class OoxmlAgileCrypto {
             roundBuf[2] = (byte)((i >> 16) & 255);
             roundBuf[3] = (byte)((i >> 24) & 255);
             for (int k = 0; k < hLen; k = k + 1) { roundBuf[4 + k] = h[k]; }
-            h = OoxmlAgileCrypto.ComputeHash(hashAlg, roundBuf, 4 + hLen);
-            if (h == null || h.Length < hLen) { return null; }
+            byte[]? nextH = OoxmlAgileCrypto.ComputeHash(hashAlg, roundBuf, 4 + hLen);
+            if (nextH == null || nextH.Length < hLen) { return null; }
+            h = nextH;
         }
         return OoxmlAgileCrypto.SliceBytes(h, hLen);
     }
 
-    static byte[] DeriveAgileKeyFromIterated(string hashAlg, byte[] iteratedHash, byte[] blockKey, int keyBytes) {
+    static byte[]? DeriveAgileKeyFromIterated(string hashAlg, byte[] iteratedHash, byte[] blockKey, int keyBytes) {
         byte[] msg = OoxmlAgileCrypto.ConcatBytes(iteratedHash, blockKey);
-        byte[] h = OoxmlAgileCrypto.ComputeHash(hashAlg, msg, msg.Length);
+        byte[]? h = OoxmlAgileCrypto.ComputeHash(hashAlg, msg, msg.Length);
         if (h == null) { return null; }
         return OoxmlAgileCrypto.FitKeyOrIv(h, keyBytes, (byte)0x36);
     }
 
-    static byte[] DeriveSegmentIv(string hashAlg, byte[] salt, int segIdx, int blockSize) {
+    static byte[]? DeriveSegmentIv(string hashAlg, byte[] salt, int segIdx, int blockSize) {
         byte[] le = new byte[4];
         le[0] = (byte)(segIdx & 255);
         le[1] = (byte)((segIdx >> 8) & 255);
         le[2] = (byte)((segIdx >> 16) & 255);
         le[3] = (byte)((segIdx >> 24) & 255);
         byte[] msg = OoxmlAgileCrypto.ConcatBytes(salt, le);
-        byte[] h = OoxmlAgileCrypto.ComputeHash(hashAlg, msg, msg.Length);
+        byte[]? h = OoxmlAgileCrypto.ComputeHash(hashAlg, msg, msg.Length);
+        if (h == null) { return null; }
         return OoxmlAgileCrypto.FitKeyOrIv(h, blockSize, (byte)0x36);
     }
 
-    static byte[] DeriveBlockIv(string hashAlg, byte[] salt, byte[] blockKey, int blockSize) {
+    static byte[]? DeriveBlockIv(string hashAlg, byte[] salt, byte[] blockKey, int blockSize) {
         byte[] msg = OoxmlAgileCrypto.ConcatBytes(salt, blockKey);
-        byte[] h = OoxmlAgileCrypto.ComputeHash(hashAlg, msg, msg.Length);
+        byte[]? h = OoxmlAgileCrypto.ComputeHash(hashAlg, msg, msg.Length);
+        if (h == null) { return null; }
         return OoxmlAgileCrypto.FitKeyOrIv(h, blockSize, (byte)0x36);
     }
 
@@ -462,7 +467,7 @@ public static class OoxmlAgileCrypto {
         return new byte[] { 0xa0, 0x67, 0x7f, 0x02, 0xb2, 0x2c, 0x84, 0x33 };
     }
 
-    static bool ConstTimeEqual(byte[] a, byte[] b, int len) {
+    static bool ConstTimeEqual(byte[]? a, byte[]? b, int len) {
         if (len <= 0 || a == null || b == null || a.Length < len || b.Length < len) { return false; }
         int diff = 0;
         for (int i = 0; i < len; i = i + 1) {
@@ -471,11 +476,11 @@ public static class OoxmlAgileCrypto {
         return diff == 0;
     }
 
-    static byte[] DecodeBase64Exact(string b64) {
+    static byte[]? DecodeBase64Exact(string b64) {
         if (b64 == null || b64 == "") { return null; }
         List<int> outLen = new List<int>();
         outLen.Add(0);
-        byte[] raw = Base64.Decode(b64, outLen);
+        byte[]? raw = Base64.Decode(b64, outLen);
         if (raw == null || outLen[0] < 0) { return null; }
         return OoxmlAgileCrypto.SliceBytes(raw, outLen[0]);
     }
@@ -486,16 +491,16 @@ public static class OoxmlAgileCrypto {
         return nodeName.EndsWith(":" + local);
     }
 
-    static XmlNode FindFirstByLocalName(XmlNode root, string local) {
+    static XmlNode? FindFirstByLocalName(XmlNode root, string local) {
         return OoxmlAgileCrypto.FindFirstByLocalNameDepth(root, local, 0);
     }
 
-    static XmlNode FindFirstByLocalNameDepth(XmlNode root, string local, int depth) {
+    static XmlNode? FindFirstByLocalNameDepth(XmlNode? root, string local, int depth) {
         if (root == null || depth > 64) { return null; }
         if (OoxmlAgileCrypto.NameMatchesLocal(root.name, local)) { return root; }
         List<XmlNode> ch = root.ElementChildren();
         for (int i = 0; i < ch.Count; i = i + 1) {
-            XmlNode found = OoxmlAgileCrypto.FindFirstByLocalNameDepth(ch[i], local, depth + 1);
+            XmlNode? found = OoxmlAgileCrypto.FindFirstByLocalNameDepth(ch[i], local, depth + 1);
             if (found != null) { return found; }
         }
         return null;
@@ -526,7 +531,7 @@ public static class OoxmlAgileCrypto {
     }
 
     // 加密：ZIP 明文字节 + 口令 → MS-CFB（EncryptionInfo + EncryptedPackage）字节流。
-    public static byte[] Encrypt(byte[] zipBytes, string password, out string err) {
+    public static byte[]? Encrypt(byte[] zipBytes, string password, out string err) {
         err = "";
         if (zipBytes == null || zipBytes.Length == 0) {
             err = "crypto: 待加密文档字节为空";
@@ -537,11 +542,11 @@ public static class OoxmlAgileCrypto {
             return null;
         }
 
-        byte[] pkgSalt = OoxmlAgileCrypto.RandBytes(16);
-        byte[] keySalt = OoxmlAgileCrypto.RandBytes(16);
-        byte[] packageKey = OoxmlAgileCrypto.RandBytes(32); // AES-256
-        byte[] verifierInput = OoxmlAgileCrypto.RandBytes(16);
-        byte[] hmacKey = OoxmlAgileCrypto.RandBytes(64);     // SHA-512 HMAC key
+        byte[]? pkgSalt = OoxmlAgileCrypto.RandBytes(16);
+        byte[]? keySalt = OoxmlAgileCrypto.RandBytes(16);
+        byte[]? packageKey = OoxmlAgileCrypto.RandBytes(32); // AES-256
+        byte[]? verifierInput = OoxmlAgileCrypto.RandBytes(16);
+        byte[]? hmacKey = OoxmlAgileCrypto.RandBytes(64);     // SHA-512 HMAC key
         if (pkgSalt == null || keySalt == null || packageKey == null || verifierInput == null || hmacKey == null) {
             err = "crypto: 系统安全随机数生成失败";
             return null;
@@ -556,8 +561,12 @@ public static class OoxmlAgileCrypto {
             int take = zipBytes.Length - off;
             if (take > SegmentSize) { take = SegmentSize; }
             byte[] segPlain = OoxmlAgileCrypto.SubBytes(zipBytes, off, take);
-            byte[] segIv = OoxmlAgileCrypto.DeriveSegmentIv("SHA512", pkgSalt, sIdx, 16);
-            byte[] segEnc = OoxmlAgileCrypto.AesCbcEncryptNoPad(packageKey, segIv, segPlain);
+            byte[]? segIv = OoxmlAgileCrypto.DeriveSegmentIv("SHA512", pkgSalt, sIdx, 16);
+            if (segIv == null) {
+                err = "crypto: AES-256 分段 IV 派生失败";
+                return null;
+            }
+            byte[]? segEnc = OoxmlAgileCrypto.AesCbcEncryptNoPad(packageKey, segIv, segPlain);
             if (segEnc == null) {
                 err = "crypto: AES-256 分段加密失败";
                 return null;
@@ -581,30 +590,37 @@ public static class OoxmlAgileCrypto {
         }
 
         // 2) dataIntegrity HMAC-SHA512
-        byte[] hmacVal = OoxmlAgileCrypto.ComputeHmac("SHA512", hmacKey, encryptedPackage);
+        byte[]? hmacVal = OoxmlAgileCrypto.ComputeHmac("SHA512", hmacKey, encryptedPackage);
         if (hmacVal == null || hmacVal.Length < 64) {
             err = "crypto: HMAC-SHA512 计算失败";
             return null;
         }
-        byte[] ivHmacKey = OoxmlAgileCrypto.DeriveBlockIv("SHA512", pkgSalt, OoxmlAgileCrypto.BlockKeyHmacKey(), 16);
-        byte[] ivHmacVal = OoxmlAgileCrypto.DeriveBlockIv("SHA512", pkgSalt, OoxmlAgileCrypto.BlockKeyHmacValue(), 16);
-        byte[] encHmacKey = OoxmlAgileCrypto.AesCbcEncryptNoPad(packageKey, ivHmacKey, hmacKey);
-        byte[] encHmacVal = OoxmlAgileCrypto.AesCbcEncryptNoPad(packageKey, ivHmacVal, hmacVal);
+        byte[]? ivHmacKey = OoxmlAgileCrypto.DeriveBlockIv("SHA512", pkgSalt, OoxmlAgileCrypto.BlockKeyHmacKey(), 16);
+        byte[]? ivHmacVal = OoxmlAgileCrypto.DeriveBlockIv("SHA512", pkgSalt, OoxmlAgileCrypto.BlockKeyHmacValue(), 16);
+        if (ivHmacKey == null || ivHmacVal == null) {
+            err = "crypto: HMAC IV 派生失败";
+            return null;
+        }
+        byte[]? encHmacKey = OoxmlAgileCrypto.AesCbcEncryptNoPad(packageKey, ivHmacKey, hmacKey);
+        byte[]? encHmacVal = OoxmlAgileCrypto.AesCbcEncryptNoPad(packageKey, ivHmacVal, hmacVal);
 
         // 3) 口令派生与密钥包装（spinCount = 100000）
-        byte[] hIter = OoxmlAgileCrypto.DeriveIteratedHash("SHA512", keySalt, password, DefaultSpinCount);
+        byte[]? hIter = OoxmlAgileCrypto.DeriveIteratedHash("SHA512", keySalt, password, DefaultSpinCount);
         if (hIter == null) {
             err = "crypto: 口令派生失败";
             return null;
         }
-        byte[] kVerIn = OoxmlAgileCrypto.DeriveAgileKeyFromIterated("SHA512", hIter, OoxmlAgileCrypto.BlockKeyVerifierInput(), 32);
-        byte[] kVerHash = OoxmlAgileCrypto.DeriveAgileKeyFromIterated("SHA512", hIter, OoxmlAgileCrypto.BlockKeyVerifierHash(), 32);
-        byte[] kEncKey = OoxmlAgileCrypto.DeriveAgileKeyFromIterated("SHA512", hIter, OoxmlAgileCrypto.BlockKeyEncryptedKey(), 32);
-
-        byte[] verHash = OoxmlAgileCrypto.ComputeHash("SHA512", verifierInput, verifierInput.Length);
-        byte[] encVerIn = OoxmlAgileCrypto.AesCbcEncryptNoPad(kVerIn, keySalt, verifierInput);
-        byte[] encVerHash = OoxmlAgileCrypto.AesCbcEncryptNoPad(kVerHash, keySalt, verHash);
-        byte[] encKeyVal = OoxmlAgileCrypto.AesCbcEncryptNoPad(kEncKey, keySalt, packageKey);
+        byte[]? kVerIn = OoxmlAgileCrypto.DeriveAgileKeyFromIterated("SHA512", hIter, OoxmlAgileCrypto.BlockKeyVerifierInput(), 32);
+        byte[]? kVerHash = OoxmlAgileCrypto.DeriveAgileKeyFromIterated("SHA512", hIter, OoxmlAgileCrypto.BlockKeyVerifierHash(), 32);
+        byte[]? kEncKey = OoxmlAgileCrypto.DeriveAgileKeyFromIterated("SHA512", hIter, OoxmlAgileCrypto.BlockKeyEncryptedKey(), 32);
+        byte[]? verHash = OoxmlAgileCrypto.ComputeHash("SHA512", verifierInput, verifierInput.Length);
+        if (kVerIn == null || kVerHash == null || kEncKey == null || verHash == null) {
+            err = "crypto: 密钥封装参数派生失败";
+            return null;
+        }
+        byte[]? encVerIn = OoxmlAgileCrypto.AesCbcEncryptNoPad(kVerIn, keySalt, verifierInput);
+        byte[]? encVerHash = OoxmlAgileCrypto.AesCbcEncryptNoPad(kVerHash, keySalt, verHash);
+        byte[]? encKeyVal = OoxmlAgileCrypto.AesCbcEncryptNoPad(kEncKey, keySalt, packageKey);
         if (encVerIn == null || encVerHash == null || encKeyVal == null || encHmacKey == null || encHmacVal == null) {
             err = "crypto: 密钥封装加密失败";
             return null;
@@ -656,7 +672,7 @@ public static class OoxmlAgileCrypto {
     }
 
     // 解密：MS-CFB 加密文档 + 口令 → 明文 OOXML ZIP 字节流。
-    public static byte[] Decrypt(byte[] cfbfBytes, string password, out string err) {
+    public static byte[]? Decrypt(byte[] cfbfBytes, string password, out string err) {
         err = "";
         if (!CfbfReader.IsCfbf(cfbfBytes)) {
             err = "crypto: 非 OLE2 加密容器";
@@ -667,8 +683,8 @@ public static class OoxmlAgileCrypto {
             err = cfbf.error;
             return null;
         }
-        byte[] encInfo = cfbf.GetStream("EncryptionInfo");
-        byte[] encPkg = cfbf.GetStream("EncryptedPackage");
+        byte[]? encInfo = cfbf.GetStream("EncryptionInfo");
+        byte[]? encPkg = cfbf.GetStream("EncryptedPackage");
         if (encInfo == null || encInfo.Length < 16 || encPkg == null || encPkg.Length < 8) {
             err = "crypto: 缺少 EncryptionInfo 或 EncryptedPackage 流";
             return null;
@@ -696,23 +712,23 @@ public static class OoxmlAgileCrypto {
         }
 
         string xmlStr = Encoding.GetString(OoxmlAgileCrypto.SubBytes(encInfo, 8, encInfo.Length - 8));
-        XmlDocument doc = null;
+        XmlDocument? doc = null;
         try {
             doc = XmlDocument.Parse(xmlStr);
         } catch (XmlException ex) {
             err = "crypto: EncryptionInfo XML 解析失败: " + ex.Message;
             return null;
         }
-        XmlNode root = doc != null ? doc.RootElement() : null;
+        XmlNode? root = doc != null ? doc.RootElement() : null;
         if (root == null) {
             err = "crypto: EncryptionInfo XML 根节点为空";
             return null;
         }
 
-        XmlNode keyDataEl = OoxmlAgileCrypto.FindFirstByLocalName(root, "keyData");
+        XmlNode? keyDataEl = OoxmlAgileCrypto.FindFirstByLocalName(root, "keyData");
         // 按 MS-OFFCRYPTO Agile 规范优先定位 uri 为 password 的 <keyEncryptor> 子节点，避免被前缀 certificate 加密器截胡
-        XmlNode encKeyEl = null;
-        XmlNode fallbackEncKey = null;
+        XmlNode? encKeyEl = null;
+        XmlNode? fallbackEncKey = null;
         List<XmlNode> scanStack = new List<XmlNode>();
         scanStack.Add(root);
         while (scanStack.Count > 0 && encKeyEl == null) {
@@ -739,7 +755,7 @@ public static class OoxmlAgileCrypto {
         if (encKeyEl == null) {
             encKeyEl = fallbackEncKey != null ? fallbackEncKey : OoxmlAgileCrypto.FindFirstByLocalName(root, "encryptedKey");
         }
-        XmlNode integrityEl = OoxmlAgileCrypto.FindFirstByLocalName(root, "dataIntegrity");
+        XmlNode? integrityEl = OoxmlAgileCrypto.FindFirstByLocalName(root, "dataIntegrity");
         if (keyDataEl == null || encKeyEl == null) {
             err = "crypto: 缺少 keyData 或 password encryptedKey 描述";
             return null;
@@ -754,7 +770,7 @@ public static class OoxmlAgileCrypto {
         string kdCipher = OoxmlAgileCrypto.AttrVal(keyDataEl, "cipherAlgorithm").ToUpper();
         string kdChain = OoxmlAgileCrypto.AttrVal(keyDataEl, "cipherChaining");
         string kdHashAlg = OoxmlAgileCrypto.AttrVal(keyDataEl, "hashAlgorithm");
-        byte[] kdSalt = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(keyDataEl, "saltValue"));
+        byte[]? kdSalt = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(keyDataEl, "saltValue"));
         int kdExpectedHash = OoxmlAgileCrypto.HashLengthForAlg(kdHashAlg);
         if (kdCipher != "AES" || kdChain != "ChainingModeCBC" || kdBlockSize != 16
             || (kdKeyBits != 128 && kdKeyBits != 192 && kdKeyBits != 256)
@@ -775,10 +791,10 @@ public static class OoxmlAgileCrypto {
         string keCipher = OoxmlAgileCrypto.AttrVal(encKeyEl, "cipherAlgorithm").ToUpper();
         string keChain = OoxmlAgileCrypto.AttrVal(encKeyEl, "cipherChaining");
         string keHashAlg = OoxmlAgileCrypto.AttrVal(encKeyEl, "hashAlgorithm");
-        byte[] keSalt = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(encKeyEl, "saltValue"));
-        byte[] encVerIn = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(encKeyEl, "encryptedVerifierHashInput"));
-        byte[] encVerHash = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(encKeyEl, "encryptedVerifierHashValue"));
-        byte[] encKeyVal = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(encKeyEl, "encryptedKeyValue"));
+        byte[]? keSalt = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(encKeyEl, "saltValue"));
+        byte[]? encVerIn = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(encKeyEl, "encryptedVerifierHashInput"));
+        byte[]? encVerHash = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(encKeyEl, "encryptedVerifierHashValue"));
+        byte[]? encKeyVal = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(encKeyEl, "encryptedKeyValue"));
 
         int keExpectedHash = OoxmlAgileCrypto.HashLengthForAlg(keHashAlg);
         if (keCipher != "AES" || keChain != "ChainingModeCBC" || keBlockSize != 16
@@ -798,39 +814,39 @@ public static class OoxmlAgileCrypto {
         }
 
         byte[] keIv = OoxmlAgileCrypto.FitKeyOrIv(keSalt, keBlockSize, (byte)0x36);
-        byte[] hIter = OoxmlAgileCrypto.DeriveIteratedHash(keHashAlg, keSalt, password, spinCount);
+        byte[]? hIter = OoxmlAgileCrypto.DeriveIteratedHash(keHashAlg, keSalt, password, spinCount);
         if (hIter == null) {
             err = "crypto: 口令派生失败";
             return null;
         }
 
         // 1) 口令校验（VerifierHashInput vs VerifierHashValue）
-        byte[] kVerIn = OoxmlAgileCrypto.DeriveAgileKeyFromIterated(keHashAlg, hIter, OoxmlAgileCrypto.BlockKeyVerifierInput(), keKeyBytes);
-        byte[] kVerHash = OoxmlAgileCrypto.DeriveAgileKeyFromIterated(keHashAlg, hIter, OoxmlAgileCrypto.BlockKeyVerifierHash(), keKeyBytes);
+        byte[]? kVerIn = OoxmlAgileCrypto.DeriveAgileKeyFromIterated(keHashAlg, hIter, OoxmlAgileCrypto.BlockKeyVerifierInput(), keKeyBytes);
+        byte[]? kVerHash = OoxmlAgileCrypto.DeriveAgileKeyFromIterated(keHashAlg, hIter, OoxmlAgileCrypto.BlockKeyVerifierHash(), keKeyBytes);
         if (kVerIn == null || kVerHash == null) {
             err = "crypto: 口令校验密钥派生失败";
             return null;
         }
-        byte[] decVerIn = OoxmlAgileCrypto.AesCbcDecryptNoPad(kVerIn, keIv, encVerIn);
-        byte[] decVerHash = OoxmlAgileCrypto.AesCbcDecryptNoPad(kVerHash, keIv, encVerHash);
+        byte[]? decVerIn = OoxmlAgileCrypto.AesCbcDecryptNoPad(kVerIn, keIv, encVerIn);
+        byte[]? decVerHash = OoxmlAgileCrypto.AesCbcDecryptNoPad(kVerHash, keIv, encVerHash);
         if (decVerIn == null || decVerHash == null || decVerIn.Length < keSaltSize || decVerHash.Length < keHashSize) {
             err = "crypto: 口令验证块解密失败";
             return null;
         }
         byte[] verInSalt = OoxmlAgileCrypto.SliceBytes(decVerIn, keSaltSize);
-        byte[] computedVerHash = OoxmlAgileCrypto.ComputeHash(keHashAlg, verInSalt, verInSalt.Length);
+        byte[]? computedVerHash = OoxmlAgileCrypto.ComputeHash(keHashAlg, verInSalt, verInSalt.Length);
         if (!OoxmlAgileCrypto.ConstTimeEqual(computedVerHash, decVerHash, keHashSize)) {
             err = "encrypted: 密码错误，请重试";
             return null;
         }
 
         // 2) 解包 Package Key
-        byte[] kEncKey = OoxmlAgileCrypto.DeriveAgileKeyFromIterated(keHashAlg, hIter, OoxmlAgileCrypto.BlockKeyEncryptedKey(), keKeyBytes);
+        byte[]? kEncKey = OoxmlAgileCrypto.DeriveAgileKeyFromIterated(keHashAlg, hIter, OoxmlAgileCrypto.BlockKeyEncryptedKey(), keKeyBytes);
         if (kEncKey == null) {
             err = "crypto: PackageKey 解包密钥派生失败";
             return null;
         }
-        byte[] decPkgKey = OoxmlAgileCrypto.AesCbcDecryptNoPad(kEncKey, keIv, encKeyVal);
+        byte[]? decPkgKey = OoxmlAgileCrypto.AesCbcDecryptNoPad(kEncKey, keIv, encKeyVal);
         if (decPkgKey == null || decPkgKey.Length < kdKeyBytes) {
             err = "crypto: PackageKey 解包失败";
             return null;
@@ -842,27 +858,27 @@ public static class OoxmlAgileCrypto {
             err = "crypto: 缺少 dataIntegrity 完整性校验段";
             return null;
         }
-        byte[] encHmacKey = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(integrityEl, "encryptedHmacKey"));
-        byte[] encHmacVal = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(integrityEl, "encryptedHmacValue"));
+        byte[]? encHmacKey = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(integrityEl, "encryptedHmacKey"));
+        byte[]? encHmacVal = OoxmlAgileCrypto.DecodeBase64Exact(OoxmlAgileCrypto.AttrVal(integrityEl, "encryptedHmacValue"));
         if (encHmacKey == null || encHmacKey.Length < 16 || encHmacKey.Length > 256 || (encHmacKey.Length % 16) != 0
             || encHmacVal == null || encHmacVal.Length < 16 || encHmacVal.Length > 256 || (encHmacVal.Length % 16) != 0) {
             err = "crypto: dataIntegrity HMAC 属性缺失或格式非法";
             return null;
         }
-        byte[] ivHk = OoxmlAgileCrypto.DeriveBlockIv(kdHashAlg, kdSalt, OoxmlAgileCrypto.BlockKeyHmacKey(), kdBlockSize);
-        byte[] ivHv = OoxmlAgileCrypto.DeriveBlockIv(kdHashAlg, kdSalt, OoxmlAgileCrypto.BlockKeyHmacValue(), kdBlockSize);
+        byte[]? ivHk = OoxmlAgileCrypto.DeriveBlockIv(kdHashAlg, kdSalt, OoxmlAgileCrypto.BlockKeyHmacKey(), kdBlockSize);
+        byte[]? ivHv = OoxmlAgileCrypto.DeriveBlockIv(kdHashAlg, kdSalt, OoxmlAgileCrypto.BlockKeyHmacValue(), kdBlockSize);
         if (ivHk == null || ivHv == null) {
             err = "crypto: dataIntegrity IV 派生失败";
             return null;
         }
-        byte[] hmacKeyRaw = OoxmlAgileCrypto.AesCbcDecryptNoPad(packageKey, ivHk, encHmacKey);
-        byte[] hmacValRaw = OoxmlAgileCrypto.AesCbcDecryptNoPad(packageKey, ivHv, encHmacVal);
+        byte[]? hmacKeyRaw = OoxmlAgileCrypto.AesCbcDecryptNoPad(packageKey, ivHk, encHmacKey);
+        byte[]? hmacValRaw = OoxmlAgileCrypto.AesCbcDecryptNoPad(packageKey, ivHv, encHmacVal);
         if (hmacKeyRaw == null || hmacValRaw == null || hmacKeyRaw.Length < kdHashSize || hmacValRaw.Length < kdHashSize) {
             err = "crypto: dataIntegrity 解密失败";
             return null;
         }
         byte[] hmacKey = OoxmlAgileCrypto.SliceBytes(hmacKeyRaw, kdHashSize);
-        byte[] actualHmac = OoxmlAgileCrypto.ComputeHmac(kdHashAlg, hmacKey, encPkg);
+        byte[]? actualHmac = OoxmlAgileCrypto.ComputeHmac(kdHashAlg, hmacKey, encPkg);
         if (!OoxmlAgileCrypto.ConstTimeEqual(actualHmac, hmacValRaw, kdHashSize)) {
             err = "crypto: 文档完整性校验（HMAC）失败，文件可能已损坏";
             return null;
@@ -891,12 +907,12 @@ public static class OoxmlAgileCrypto {
                 return null;
             }
             byte[] segCipher = OoxmlAgileCrypto.SubBytes(encPkg, srcOff, segCipherLen);
-            byte[] segIv = OoxmlAgileCrypto.DeriveSegmentIv(kdHashAlg, kdSalt, segIdx, kdBlockSize);
+            byte[]? segIv = OoxmlAgileCrypto.DeriveSegmentIv(kdHashAlg, kdSalt, segIdx, kdBlockSize);
             if (segIv == null) {
                 err = "crypto: EncryptedPackage 分段 IV 派生失败";
                 return null;
             }
-            byte[] segDec = OoxmlAgileCrypto.AesCbcDecryptNoPad(packageKey, segIv, segCipher);
+            byte[]? segDec = OoxmlAgileCrypto.AesCbcDecryptNoPad(packageKey, segIv, segCipher);
             if (segDec == null || segDec.Length < segPlainLen) {
                 err = "crypto: EncryptedPackage 分段解密失败";
                 return null;

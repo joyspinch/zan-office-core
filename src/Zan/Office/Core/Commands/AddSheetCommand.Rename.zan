@@ -122,7 +122,7 @@ public class RenameSheetCommand : DocumentCommand {
         int n = expr.Length;
         int i = pos + 1;
         int segStart = i;
-        StringBuilder sb = null;
+        StringBuilder? sb = null;
         while (i < n) {
             if ((expr[i] & 255) == 39) {
                 if (i + 1 < n && (expr[i + 1] & 255) == 39) {
@@ -311,7 +311,7 @@ public class RenameSheetCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet s = doc.GetSheet(this.targetId);
+        Sheet? s = doc.GetSheet(this.targetId);
         if (s == null) { return this.FailWith("sheet not found: " + this.targetId.ToString()); }
         this.oldName = s.name;
         if (!doc.RenameSheet(this.targetId, this.newName)) {
@@ -344,21 +344,23 @@ public class RenameSheetCommand : DocumentCommand {
             string oldLo = this.oldName.ToLower();
             List<int> cKeys = new List<int>();
             for (int si = 0; si < doc.SheetCount; si = si + 1) {
-                Sheet sh = doc.SheetAt(si);
+                Sheet? sh = doc.SheetAt(si);
                 if (sh == null) { continue; }
                 foreach (int rk in sh.rows) {
-                    Row rObj = null;
-                    if (!sh.rows.TryGetValue(rk, out rObj) || rObj == null) { continue; }
+                    Row rObj;
+                    if (!sh.rows.TryGetValue(rk, out rObj)) { continue; }
                     rObj.CopyColumnIndexes(cKeys);
                     for (int ci = 0; ci < cKeys.Count; ci = ci + 1) {
-                        Cell cell = null;
-                        if (!rObj.TryGetCell(cKeys[ci], out cell) || cell == null || !cell.HasFormula) { continue; }
-                        string updated = RenameSheetCommand.RewriteSheetRefs(cell.formula, this.oldName, this.newName);
-                        if (updated != cell.formula) {
+                        Cell cell;
+                        if (!rObj.TryGetCell(cKeys[ci], out cell) || !cell.HasFormula) { continue; }
+                        string? curF = cell.formula;
+                        if (curF == null) { continue; }
+                        string updated = RenameSheetCommand.RewriteSheetRefs(curF, this.oldName, this.newName);
+                        if (updated != curF) {
                             this.savedCellSheets.Add(sh.id);
                             this.savedCellRows.Add(rk);
                             this.savedCellCols.Add(cKeys[ci]);
-                            this.savedCellFormulas.Add(cell.formula);
+                            this.savedCellFormulas.Add(curF);
                             cell.formula = updated;
                             sh.dataRevision = sh.dataRevision + 1;
                         }
@@ -454,9 +456,9 @@ public class RenameSheetCommand : DocumentCommand {
         if (this.oldName == null || this.oldName.Length == 0) { return; }
         doc.RenameSheet(this.targetId, this.oldName);
         for (int i = 0; i < this.savedCellSheets.Count; i = i + 1) {
-            Sheet sh = doc.GetSheet(this.savedCellSheets[i]);
+            Sheet? sh = doc.GetSheet(this.savedCellSheets[i]);
             if (sh == null) { continue; }
-            Cell cell = sh.GetCell(this.savedCellRows[i], this.savedCellCols[i]);
+            Cell? cell = sh.GetCell(this.savedCellRows[i], this.savedCellCols[i]);
             if (cell != null) {
                 cell.formula = this.savedCellFormulas[i];
                 sh.dataRevision = sh.dataRevision + 1;
@@ -470,7 +472,7 @@ public class RenameSheetCommand : DocumentCommand {
         }
         doc.definedNamesModified = this.savedDnModified;
         for (int i = 0; i < this.savedPtSheets.Count; i = i + 1) {
-            Sheet sh = doc.GetSheet(this.savedPtSheets[i]);
+            Sheet? sh = doc.GetSheet(this.savedPtSheets[i]);
             int idx = this.savedPtIdx[i];
             if (sh != null && sh.pivotTables != null && idx >= 0 && idx < sh.pivotTables.Count && sh.pivotTables[idx] != null) {
                 sh.pivotTables[idx].sourceSheetName = this.savedPtSource[i];
@@ -478,7 +480,7 @@ public class RenameSheetCommand : DocumentCommand {
             }
         }
         for (int i = 0; i < this.savedCfSheets.Count; i = i + 1) {
-            Sheet sh = doc.GetSheet(this.savedCfSheets[i]);
+            Sheet? sh = doc.GetSheet(this.savedCfSheets[i]);
             int idx = this.savedCfIdx[i];
             if (sh != null && sh.condFormats != null && idx >= 0 && idx < sh.condFormats.Count && sh.condFormats[idx] != null) {
                 sh.condFormats[idx].formulaExpr = this.savedCfExpr[i];
@@ -488,7 +490,7 @@ public class RenameSheetCommand : DocumentCommand {
             }
         }
         for (int i = 0; i < this.savedDvSheets.Count; i = i + 1) {
-            Sheet sh = doc.GetSheet(this.savedDvSheets[i]);
+            Sheet? sh = doc.GetSheet(this.savedDvSheets[i]);
             int idx = this.savedDvIdx[i];
             if (sh != null && sh.validations != null && idx >= 0 && idx < sh.validations.Count && sh.validations[idx] != null) {
                 sh.validations[idx].formula1 = this.savedDvF1[i];
@@ -497,7 +499,7 @@ public class RenameSheetCommand : DocumentCommand {
             }
         }
         for (int i = 0; i < this.savedHlSheets.Count; i = i + 1) {
-            Sheet sh = doc.GetSheet(this.savedHlSheets[i]);
+            Sheet? sh = doc.GetSheet(this.savedHlSheets[i]);
             int idx = this.savedHlIdx[i];
             if (sh != null && sh.hyperlinks != null && idx >= 0 && idx < sh.hyperlinks.Count && sh.hyperlinks[idx] != null) {
                 sh.hyperlinks[idx].location = this.savedHlLoc[i];

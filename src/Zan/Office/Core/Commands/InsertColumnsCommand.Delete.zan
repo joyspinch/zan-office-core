@@ -27,8 +27,8 @@ public class DeleteColumnsCommand : DocumentCommand {
     private bool savedHyperlinksModified;
     private Dictionary<long, string> savedRichRaw;
     private Dictionary<long, string> savedRichPlain;
-    private StructuralOps.ExtrasSnapshot savedExtraState;
-    private StructuralOps.WorkbookExtrasSnapshot savedWbExtras;
+    private StructuralOps.ExtrasSnapshot? savedExtraState;
+    private StructuralOps.WorkbookExtrasSnapshot? savedWbExtras;
 
     public DeleteColumnsCommand(int sheetId, int colIndex, int count) : base("删除列", sheetId) {
         this.colIndex = colIndex;
@@ -58,7 +58,7 @@ public class DeleteColumnsCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
         if (this.colIndex < 0 || this.colIndex >= Sheet.MaxCols || this.count < 1 ||
             this.count > Sheet.MaxCols - this.colIndex) {
@@ -103,7 +103,7 @@ public class DeleteColumnsCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return; }
         StructuralOps.RestoreFormulas(doc, this.formulaSnaps);
         StructuralOps.ShiftColumns(sheet, this.colIndex, this.count);
@@ -125,7 +125,9 @@ public class DeleteColumnsCommand : DocumentCommand {
         sheet.hyperlinksModified = this.savedHyperlinksModified;
         sheet.richTextRaw = this.savedRichRaw;
         sheet.richTextPlain = this.savedRichPlain;
-        if (this.savedExtraState != null) { this.savedExtraState.Restore(sheet); }
-        if (this.savedWbExtras != null) { this.savedWbExtras.Restore(doc); }
+        StructuralOps.ExtrasSnapshot? ex = this.savedExtraState;
+        if (ex != null) { ex.Restore(sheet); }
+        StructuralOps.WorkbookExtrasSnapshot? wbEx = this.savedWbExtras;
+        if (wbEx != null) { wbEx.Restore(doc); }
     }
 }

@@ -17,36 +17,45 @@ public class Row {
     public bool collapsed;
     // 行级样式 id（0 = 默认）。
     public int styleId;
+    private static readonly Cell EmptyCellSentinel = new Cell();
     // 两格以内直接保留任意列号。紧凑行以 firstCol 为数组起点，远距列使用字典。
-    private Cell first;
-    private Cell second;
+    private Cell? first;
+    private Cell? second;
     private int firstCol;
     private int secondCol;
     private int count;
     private Cell[] dense;
-    private Dictionary<int, Cell> map;
+    private Dictionary<int, Cell>? map;
 
     public Row(int index) {
         this.index = index;
+        this.first = null;
+        this.second = null;
+        this.dense = new Cell[0];
+        this.map = null;
     }
 
     // 兼容原有可读写字段。字典一旦交给外部就始终作为该行的唯一数据源。
     public Dictionary<int, Cell> cells {
         get {
-            if (this.map == null) {
+            Dictionary<int, Cell>? cur = this.map;
+            if (cur == null) {
                 Dictionary<int, Cell> data = new Dictionary<int, Cell>();
-                if (this.dense != null) {
+                if (this.dense.Length > 0) {
                     for (int i = 0; i < this.dense.Length; i = i + 1) {
-                        Cell cell = this.dense[i];
+                        Cell? cell = this.dense[i];
                         if (cell != null) { data.Add(this.firstCol + i, cell); }
                     }
                 } else {
-                    if (this.count > 0) { data.Add(this.firstCol, this.first); }
-                    if (this.count > 1) { data.Add(this.secondCol, this.second); }
+                    Cell? f = this.first;
+                    if (this.count > 0 && f != null) { data.Add(this.firstCol, f); }
+                    Cell? s = this.second;
+                    if (this.count > 1 && s != null) { data.Add(this.secondCol, s); }
                 }
                 this.UseMap(data);
+                return data;
             }
-            return this.map;
+            return cur;
         }
         set { this.UseMap(value); }
     }
@@ -55,51 +64,60 @@ public class Row {
         this.map = data;
         this.first = null;
         this.second = null;
-        this.dense = null;
+        this.dense = new Cell[0];
         this.count = 0;
     }
 
     public int CellCount {
         get {
-            if (this.map != null) { return this.map.Count; }
+            Dictionary<int, Cell>? cur = this.map;
+            if (cur != null) { return cur.Count; }
             return this.count;
         }
     }
 
-    public Cell GetCell(int col) {
-        if (this.map != null) {
-            Cell cell = null;
-            this.map.TryGetValue(col, out cell);
-            return cell;
+    public Cell? GetCell(int col) {
+        Dictionary<int, Cell>? cur = this.map;
+        if (cur != null) {
+            Cell cell;
+            if (cur.TryGetValue(col, out cell)) { return cell; }
+            return null;
         }
-        if (this.dense != null) {
+        if (this.dense.Length > 0) {
             int offset = col - this.firstCol;
             if (offset < 0 || offset >= this.dense.Length) { return null; }
             return this.dense[offset];
         }
-        if (col == this.firstCol) { return this.first; }
-        if (col == this.secondCol) { return this.second; }
+        if (this.count > 0 && col == this.firstCol) { return this.first; }
+        if (this.count > 1 && col == this.secondCol) { return this.second; }
         return null;
     }
 
     public bool TryGetCell(int col, out Cell cell) {
-        cell = this.GetCell(col);
-        return cell != null;
+        Cell? found = this.GetCell(col);
+        if (found == null) {
+            cell = Row.EmptyCellSentinel;
+            return false;
+        }
+        cell = found;
+        return true;
     }
 
     public Cell EnsureCell(int col) {
-        Cell cell = this.GetCell(col);
+        Cell? cell = this.GetCell(col);
         if (cell == null) {
-            cell = new Cell();
-            this.AddCell(col, cell);
+            Cell created = new Cell();
+            this.AddCell(col, created);
+            return created;
         }
         return cell;
     }
 
     // 调用方已确认列位空闲。结构命令在换键时重挂原对象，不能复制 Cell。
     internal void AddCell(int col, Cell cell) {
-        if (this.map != null) {
-            this.map.Add(col, cell);
+        Dictionary<int, Cell>? cur = this.map;
+        if (cur != null) {
+            cur.Add(col, cell);
             return;
         }
         if (this.count == 0) {
@@ -111,15 +129,17 @@ public class Row {
         } else {
             int offset = col - this.firstCol;
             // 按实际占用数限制跨距，避免在 XFD 等远端列分配整行。
-            if (offset < 0 || offset > this.count * 2 || (this.dense == null &&
+            if (offset < 0 || offset > this.count * 2 || (this.dense.Length == 0 &&
                 (this.secondCol < this.firstCol || this.secondCol - this.firstCol >= 4))) {
                 this.cells.Add(col, cell);
                 return;
             }
-            if (this.dense == null) {
+            if (this.dense.Length == 0) {
                 this.dense = new Cell[4];
-                this.dense[0] = this.first;
-                this.dense[this.secondCol - this.firstCol] = this.second;
+                Cell? f = this.first;
+                Cell? s = this.second;
+                if (f != null) { this.dense[0] = f; }
+                if (s != null) { this.dense[this.secondCol - this.firstCol] = s; }
                 this.first = null;
                 this.second = null;
             }
@@ -136,13 +156,14 @@ public class Row {
     }
 
     internal void RemoveCell(int col) {
-        if (this.map != null) {
-            this.map.Remove(col);
+        Dictionary<int, Cell>? cur = this.map;
+        if (cur != null) {
+            cur.Remove(col);
             return;
         }
         if (this.GetCell(col) == null) { return; }
         this.count = this.count - 1;
-        if (this.dense == null) {
+        if (this.dense.Length == 0) {
             if (col == this.firstCol) {
                 this.first = this.second;
                 this.firstCol = this.secondCol;
@@ -154,7 +175,7 @@ public class Row {
         if (this.count == 2) {
             int start = this.firstCol;
             for (int i = 0; i < this.dense.Length; i = i + 1) {
-                Cell cell = this.dense[i];
+                Cell? cell = this.dense[i];
                 if (cell == null) { continue; }
                 if (this.first == null) {
                     this.first = cell;
@@ -165,7 +186,7 @@ public class Row {
                     break;
                 }
             }
-            this.dense = null;
+            this.dense = new Cell[0];
         }
     }
 
@@ -178,11 +199,12 @@ public class Row {
     // 覆盖调用方的临时列表，逐行扫描只需要一个缓冲区。
     public void CopyColumnIndexes(List<int> dest) {
         dest.Clear();
-        if (this.map != null) {
-            foreach (int k in this.map) { dest.Add(k); }
+        Dictionary<int, Cell>? cur = this.map;
+        if (cur != null) {
+            foreach (int k in cur) { dest.Add(k); }
             return;
         }
-        if (this.dense != null) {
+        if (this.dense.Length > 0) {
             for (int i = 0; i < this.dense.Length; i = i + 1) {
                 if (this.dense[i] != null) { dest.Add(this.firstCol + i); }
             }

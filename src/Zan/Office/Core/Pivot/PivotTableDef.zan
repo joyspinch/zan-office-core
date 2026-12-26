@@ -63,7 +63,7 @@ public class PivotTableDef {
         return c;
     }
 
-    public PivotGroupSpec FindGroup(int fieldIndex) {
+    public PivotGroupSpec? FindGroup(int fieldIndex) {
         if (this.fieldGroups == null) { return null; }
         for (int i = 0; i < this.fieldGroups.Count; i = i + 1) {
             if (this.fieldGroups[i].fieldIndex == fieldIndex) { return this.fieldGroups[i]; }

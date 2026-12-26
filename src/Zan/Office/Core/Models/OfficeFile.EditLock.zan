@@ -31,7 +31,7 @@ public class OfficeEditLock {
         return (dir != null && dir != "") ? Path.Combine(dir, lockName) : lockName;
     }
 
-    public static OfficeEditLock TryAcquire(string path, string userName, out string holderDesc) {
+    public static OfficeEditLock? TryAcquire(string path, string userName, out string holderDesc) {
         holderDesc = "";
         if (path == null || path == "") { return null; }
         string lp = OfficeEditLock.LockFilePathFor(path);

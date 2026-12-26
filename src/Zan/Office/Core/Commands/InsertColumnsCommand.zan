@@ -30,8 +30,8 @@ public class InsertColumnsCommand : DocumentCommand {
     private bool savedHyperlinksModified;
     private Dictionary<long, string> savedRichRaw;
     private Dictionary<long, string> savedRichPlain;
-    private StructuralOps.ExtrasSnapshot savedExtraState;
-    private StructuralOps.WorkbookExtrasSnapshot savedWbExtras;
+    private StructuralOps.ExtrasSnapshot? savedExtraState;
+    private StructuralOps.WorkbookExtrasSnapshot? savedWbExtras;
 
     public InsertColumnsCommand(int sheetId, int colIndex, int count) : base("插入列", sheetId) {
         this.colIndex = colIndex;
@@ -58,7 +58,7 @@ public class InsertColumnsCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
         if (this.colIndex < 0 || this.colIndex >= Sheet.MaxCols || this.count < 1 ||
             this.count > Sheet.MaxCols - this.colIndex) {
@@ -102,7 +102,7 @@ public class InsertColumnsCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return; }
         StructuralOps.RestoreFormulas(doc, this.formulaSnaps);
         // 先清掉插入带内可能被 AdjustExtrasInsert（如表格自动标题）或后续写入生成的单元格与列记录，
@@ -128,7 +128,9 @@ public class InsertColumnsCommand : DocumentCommand {
         sheet.hyperlinksModified = this.savedHyperlinksModified;
         sheet.richTextRaw = this.savedRichRaw;
         sheet.richTextPlain = this.savedRichPlain;
-        if (this.savedExtraState != null) { this.savedExtraState.Restore(sheet); }
-        if (this.savedWbExtras != null) { this.savedWbExtras.Restore(doc); }
+        StructuralOps.ExtrasSnapshot? ex = this.savedExtraState;
+        if (ex != null) { ex.Restore(sheet); }
+        StructuralOps.WorkbookExtrasSnapshot? wbEx = this.savedWbExtras;
+        if (wbEx != null) { wbEx.Restore(doc); }
     }
 }

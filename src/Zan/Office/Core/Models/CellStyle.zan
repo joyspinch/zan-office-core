@@ -64,7 +64,7 @@ public class CellStyle {
 
     // 全默认样式（与 StyleTable 的 0 号位内容一致——0 号必须"全默认"）。
     public CellStyle() {
-        this.fontName = null;
+        this.fontName = "";
         this.fontSize = 0.0;
         this.bold = false;
         this.italic = false;
@@ -86,8 +86,8 @@ public class CellStyle {
         this.shrinkToFit = false;
         this.textRotation = 0;
         this.indent = 0;
-        this.numberFormat = null;
-        this.fillPatternType = null;
+        this.numberFormat = "";
+        this.fillPatternType = "";
         this.fillFgColor = Argb.None();
         this.fillGradient = false;
         this.fillGradStart = Argb.None();

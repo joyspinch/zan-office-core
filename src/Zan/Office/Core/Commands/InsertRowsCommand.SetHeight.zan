@@ -22,7 +22,7 @@ public class SetRowHeightCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
         if (this.rowIndex < 0 || this.rowIndex >= Sheet.MaxRows || this.rowCount < 1 ||
             this.rowCount > Sheet.MaxRows - this.rowIndex) {
@@ -32,7 +32,7 @@ public class SetRowHeightCommand : DocumentCommand {
         this.hadCustom = new List<bool>();
         this.oldHeight = new List<double>();
         for (int r = this.rowIndex; r < this.rowIndex + this.rowCount; r = r + 1) {
-            Row row = sheet.GetRow(r);
+            Row? row = sheet.GetRow(r);
             if (row == null) {
                 this.hadRec.Add(false);
                 this.hadCustom.Add(false);
@@ -51,7 +51,7 @@ public class SetRowHeightCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return; }
         for (int i = 0; i < this.hadRec.Count; i = i + 1) {
             int r = this.rowIndex + i;

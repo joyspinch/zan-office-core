@@ -25,12 +25,12 @@ public class SetCellCommentCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
         if (this.row < 0 || this.row >= Sheet.MaxRows || this.col < 0 || this.col >= Sheet.MaxCols) {
             return this.FailWith("cell out of range");
         }
-        CellComment prev = sheet.FindComment(this.row, this.col);
+        CellComment? prev = sheet.FindComment(this.row, this.col);
         this.oldModified = sheet.commentsModified;
         if (prev != null) {
             this.hadOld = true;
@@ -48,7 +48,7 @@ public class SetCellCommentCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return; }
         if (this.hadOld) {
             sheet.SetCommentCore(this.row, this.col, this.oldAuthor, this.oldText);

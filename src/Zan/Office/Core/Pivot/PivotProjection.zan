@@ -13,7 +13,7 @@ internal class PivotProjection {
     private int start;
     private List<int> columns = new List<int>();
     internal int Width { get { return this.columns.Count; } }
-    internal string text;
+    internal string text = "";
     private Cell sample = new Cell();
 
     internal PivotProjection(int width) { this.offsets = new int[width]; }

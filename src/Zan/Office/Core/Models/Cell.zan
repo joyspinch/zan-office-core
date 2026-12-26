@@ -24,7 +24,7 @@ public class Cell {
     public int styleId;
     // 公式文本（无 =A1 前缀的裸式，如 "SUM(A1:A3)"；null = 无公式）。
     // 公式是文档事实、且撤销时必须与值一起回滚，故与值同记录存放；仅公式单元格非空。
-    public string formula;
+    public string? formula;
 
     public Cell() {
         this.kind = CellValueKind.Blank;

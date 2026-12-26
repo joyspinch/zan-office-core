@@ -336,7 +336,7 @@ internal class CfbfReader {
         return this.streams.ContainsKey(name.ToLower());
     }
 
-    public byte[] GetStream(string name) {
+    public byte[]? GetStream(string name) {
         if (name == null) { return null; }
         string k = name.ToLower();
         if (!this.streams.ContainsKey(k)) { return null; }

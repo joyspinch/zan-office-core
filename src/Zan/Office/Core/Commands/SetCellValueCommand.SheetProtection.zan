@@ -5,7 +5,7 @@ namespace Zan.Office.Core.Commands;
 // 设工作表保护配置（支持撤销）。
 public class SetSheetProtectionCommand : DocumentCommand {
     private SheetProtection nextProt;
-    private SheetProtection oldProt;
+    private SheetProtection? oldProt;
     private bool oldModified;
 
     public SetSheetProtectionCommand(int sheetId, SheetProtection nextProt, string label)
@@ -16,7 +16,7 @@ public class SetSheetProtectionCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet s = doc.GetSheet(this.sheetId);
+        Sheet? s = doc.GetSheet(this.sheetId);
         if (s == null) { return this.FailWith("sheet not found"); }
         this.oldProt = s.protection != null ? s.protection.Clone() : new SheetProtection();
         this.oldModified = s.protectionModified;
@@ -27,9 +27,10 @@ public class SetSheetProtectionCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet s = doc.GetSheet(this.sheetId);
+        Sheet? s = doc.GetSheet(this.sheetId);
         if (s == null) { return; }
-        s.protection = this.oldProt != null ? this.oldProt.Clone() : new SheetProtection();
+        SheetProtection? op = this.oldProt;
+        s.protection = op != null ? op.Clone() : new SheetProtection();
         s.protectionModified = this.oldModified;
     }
 }

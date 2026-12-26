@@ -21,7 +21,7 @@ public class SetColumnWidthCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
         if (this.colIndex < 0 || this.colIndex >= Sheet.MaxCols || this.colCount < 1 ||
             this.colCount > Sheet.MaxCols - this.colIndex) {
@@ -31,7 +31,7 @@ public class SetColumnWidthCommand : DocumentCommand {
         this.hadCustom = new List<bool>();
         this.oldWidth = new List<double>();
         for (int c = this.colIndex; c < this.colIndex + this.colCount; c = c + 1) {
-            Column col = sheet.GetColumn(c);
+            Column? col = sheet.GetColumn(c);
             if (col == null) {
                 this.hadRec.Add(false);
                 this.hadCustom.Add(false);
@@ -50,7 +50,7 @@ public class SetColumnWidthCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return; }
         for (int i = 0; i < this.hadRec.Count; i = i + 1) {
             int c = this.colIndex + i;

@@ -56,8 +56,8 @@ public class StructuralOps {
         }
         List<int> cKeys = new List<int>();
         foreach (int rk in sheet.rows) {
-            Row r = null;
-            if (!sheet.rows.TryGetValue(rk, out r) || r == null) { continue; }
+            Row r;
+            if (!sheet.rows.TryGetValue(rk, out r)) { continue; }
             r.CopyColumnIndexes(cKeys);
             for (int j = 0; j < cKeys.Count; j = j + 1) {
                 if (cKeys[j] >= cutoff) { return true; }
@@ -75,8 +75,8 @@ public class StructuralOps {
         List<Row> moved = new List<Row>();
         foreach (int k in sheet.rows) {
             if (k >= threshold) {
-                Row r = null;
-                if (sheet.rows.TryGetValue(k, out r) && r != null) {
+                Row r;
+                if (sheet.rows.TryGetValue(k, out r)) {
                     keys.Add(k);
                     moved.Add(r);
                 }
@@ -104,8 +104,8 @@ public class StructuralOps {
         int last = rowIndex + count - 1;
         foreach (int k in sheet.rows) {
             if (k >= rowIndex && k <= last) {
-                Row r = null;
-                if (sheet.rows.TryGetValue(k, out r) && r != null) {
+                Row r;
+                if (sheet.rows.TryGetValue(k, out r)) {
                     taken.Add(r);
                 }
             }
@@ -156,7 +156,7 @@ public class StructuralOps {
         for (int i = 0; i < keys.Count; i = i + 1) {
             int k = keys[i];
             if (k < threshold) { continue; }
-            Cell cell = row.GetCell(k);
+            Cell? cell = row.GetCell(k);
             if (cell == null) { continue; }
             keys[moved.Count] = k;
             moved.Add(cell);
@@ -174,8 +174,8 @@ public class StructuralOps {
         List<int> keys = new List<int>();
         List<Cell> cellBuffer = new List<Cell>();
         foreach (int rk in sheet.rows) {
-            Row r = null;
-            if (sheet.rows.TryGetValue(rk, out r) && r != null) {
+            Row r;
+            if (sheet.rows.TryGetValue(rk, out r)) {
                 StructuralOps.ShiftRowCells(r, threshold, delta, keys, cellBuffer);
             }
         }
@@ -183,8 +183,8 @@ public class StructuralOps {
         List<Column> moved = new List<Column>();
         foreach (int k in sheet.cols) {
             if (k >= threshold) {
-                Column c = null;
-                if (sheet.cols.TryGetValue(k, out c) && c != null) {
+                Column c;
+                if (sheet.cols.TryGetValue(k, out c)) {
                     colKeys.Add(k);
                     moved.Add(c);
                 }
@@ -210,13 +210,13 @@ public class StructuralOps {
         int last = colIndex + count - 1;
         List<int> colKeys = new List<int>();
         foreach (int rk in sheet.rows) {
-            Row r = null;
-            if (!sheet.rows.TryGetValue(rk, out r) || r == null) { continue; }
+            Row r;
+            if (!sheet.rows.TryGetValue(rk, out r)) { continue; }
             r.CopyColumnIndexes(colKeys);
             for (int j = 0; j < colKeys.Count; j = j + 1) {
                 int k = colKeys[j];
                 if (k < colIndex || k > last) { continue; }
-                Cell c = null;
+                Cell c;
                 if (r.TryGetCell(k, out c)) {
                     outKeys.Add(StructuralOps.PackRC(rk, k));
                     outCells.Add(c);
@@ -248,8 +248,8 @@ public class StructuralOps {
         int last = colIndex + count - 1;
         foreach (int k in sheet.cols) {
             if (k >= colIndex && k <= last) {
-                Column c = null;
-                if (sheet.cols.TryGetValue(k, out c) && c != null) {
+                Column c;
+                if (sheet.cols.TryGetValue(k, out c)) {
                     taken.Add(c);
                 }
             }
@@ -281,8 +281,8 @@ public class StructuralOps {
     public static void PruneEmptyRows(Sheet sheet) {
         List<int> dead = new List<int>();
         foreach (int rk in sheet.rows) {
-            Row r = null;
-            if (!sheet.rows.TryGetValue(rk, out r) || r == null) { continue; }
+            Row r;
+            if (!sheet.rows.TryGetValue(rk, out r)) { continue; }
             if (r.IsEmpty() && !r.customHeight && !r.hidden && r.styleId == 0) {
                 dead.Add(rk);
             }
@@ -404,22 +404,23 @@ public class StructuralOps {
         if (doc == null || targetSheet == null) { return snaps; }
         List<int> ckeys = new List<int>();
         for (int i = 0; i < doc.SheetCount; i = i + 1) {
-            Sheet s = doc.SheetAt(i);
+            Sheet? s = doc.SheetAt(i);
             if (s == null) { continue; }
             bool onTarget = s.id == targetSheet.id;
             foreach (int rk in s.rows) {
-                Row rowObj = null;
-                if (!s.rows.TryGetValue(rk, out rowObj) || rowObj == null) { continue; }
+                Row rowObj;
+                if (!s.rows.TryGetValue(rk, out rowObj)) { continue; }
                 rowObj.CopyColumnIndexes(ckeys);
                 for (int c = 0; c < ckeys.Count; c = c + 1) {
                     int colIdx = ckeys[c];
-                    Cell cell = null;
-                    if (!rowObj.TryGetCell(colIdx, out cell) || cell == null) { continue; }
-                    if (cell.formula == null || cell.formula.Length == 0) { continue; }
+                    Cell cell;
+                    if (!rowObj.TryGetCell(colIdx, out cell)) { continue; }
+                    string? curFormula = cell.formula;
+                    if (curFormula == null || curFormula.Length == 0) { continue; }
                     string shifted = StructuralRefShift.ShiftFormula(
-                        cell.formula, doc, targetSheet.name, onTarget, isRow, isInsert, at, count);
-                    if (shifted != null && shifted != cell.formula) {
-                        snaps.Add(new FormulaSnapshot(s.id, rowObj.index, colIdx, cell.formula));
+                        curFormula, doc, targetSheet.name, onTarget, isRow, isInsert, at, count);
+                    if (shifted != curFormula) {
+                        snaps.Add(new FormulaSnapshot(s.id, rowObj.index, colIdx, curFormula));
                         cell.formula = shifted;
                     }
                 }
@@ -432,7 +433,7 @@ public class StructuralOps {
         if (doc == null || snaps == null) { return; }
         for (int i = 0; i < snaps.Count; i = i + 1) {
             FormulaSnapshot sn = snaps[i];
-            Sheet s = doc.GetSheet(sn.sheetId);
+            Sheet? s = doc.GetSheet(sn.sheetId);
             if (s == null) { continue; }
             s.SetFormulaCore(sn.row, sn.col, sn.oldFormula);
         }
@@ -675,7 +676,7 @@ public class StructuralOps {
                                     int colOff = insIdx + ai;
                                     if (colOff >= 0 && colOff < tb.columns.Count) {
                                         int targetCol = tb.range.minCol + colOff;
-                                        Cell existingHdr = sheet.GetCell(hdrRow, targetCol);
+                                        Cell? existingHdr = sheet.GetCell(hdrRow, targetCol);
                                         if (existingHdr == null || existingHdr.kind == CellValueKind.Blank) {
                                             sheet.SetCellValue(hdrRow, targetCol, CellValue.Text(tb.columns[colOff].name));
                                         }
@@ -1146,8 +1147,8 @@ public class StructuralOps {
             snap.freezeCols = sheet.freezeCols;
             if (sheet.richTextRuns != null) {
                 foreach (long rk in sheet.richTextRuns) {
-                    List<CellRichRun> runs = null;
-                    if (sheet.richTextRuns.TryGetValue(rk, out runs) && runs != null) {
+                    List<CellRichRun> runs;
+                    if (sheet.richTextRuns.TryGetValue(rk, out runs)) {
                         List<CellRichRun> cloned = new List<CellRichRun>(runs.Count);
                         for (int j = 0; j < runs.Count; j = j + 1) {
                             if (runs[j] != null) { cloned.Add(runs[j].Clone()); }
@@ -1226,7 +1227,7 @@ public class StructuralOps {
             }
             snap.definedNamesModified = doc.definedNamesModified;
             for (int i = 0; i < doc.SheetCount; i = i + 1) {
-                Sheet s = doc.SheetAt(i);
+                Sheet? s = doc.SheetAt(i);
                 if (s == null || s.id == targetSheet.id) { continue; }
                 if (s.pivotTables != null && s.pivotTables.Count > 0) {
                     List<PivotTableDef> copied = new List<PivotTableDef>();
@@ -1255,13 +1256,13 @@ public class StructuralOps {
             doc.definedNames = this.definedNames;
             doc.definedNamesModified = this.definedNamesModified;
             for (int i = 0; i < this.crossSheetIds.Count; i = i + 1) {
-                Sheet s = doc.GetSheet(this.crossSheetIds[i]);
+                Sheet? s = doc.GetSheet(this.crossSheetIds[i]);
                 if (s == null) { continue; }
                 s.pivotTables = this.crossPivots[i];
                 s.pivotTablesModified = this.crossPivotsModified[i];
             }
             for (int i = 0; i < this.crossSparkSheetIds.Count; i = i + 1) {
-                Sheet s = doc.GetSheet(this.crossSparkSheetIds[i]);
+                Sheet? s = doc.GetSheet(this.crossSparkSheetIds[i]);
                 if (s == null) { continue; }
                 s.sparklines = this.crossSparklines[i];
                 s.sparklinesModified = this.crossSparklinesModified[i];
@@ -1407,7 +1408,7 @@ public class StructuralOps {
             if (dnCh) { doc.definedNamesModified = true; }
         }
         for (int i = 0; i < doc.SheetCount; i = i + 1) {
-            Sheet s = doc.SheetAt(i);
+            Sheet? s = doc.SheetAt(i);
             if (s == null || s.id == targetSheet.id) { continue; }
             if (s.pivotTables != null && s.pivotTables.Count > 0) {
                 bool ptCh = false;
@@ -1555,8 +1556,8 @@ public class StructuralOps {
                 int r = StructuralOps.UnpackRow(k);
                 int c = StructuralOps.UnpackCol(k);
                 if (!StructuralOps.TryShiftCoord(ref r, ref c, isRow, isInsert, at, last, count)) { continue; }
-                List<CellRichRun> runs = null;
-                if (sheet.richTextRuns.TryGetValue(k, out runs) && runs != null) {
+                List<CellRichRun> runs;
+                if (sheet.richTextRuns.TryGetValue(k, out runs)) {
                     nextRuns[StructuralOps.PackRC(r, c)] = runs;
                 }
             }

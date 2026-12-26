@@ -13,17 +13,17 @@ public class OoxmlPackage {
     public static readonly long MaxTotalUncompressedBytes = 268435456L;   // 256 MB
 
     public byte[] zipData;
-    public List<ZipEntry> zipEntries;
+    public List<ZipEntry>? zipEntries;
     public string contentTypesPath;
     public string rootRelsPath;
-    private Dictionary<string, ZipEntry> entryIndex;
-    private List<ZipEntry> indexedEntriesRef;
+    private Dictionary<string, ZipEntry>? entryIndex;
+    private List<ZipEntry>? indexedEntriesRef;
     private int indexedEntryCount;
     private long extractedTotalBytes;
     private Dictionary<string, bool> budgetedParts;
 
     public OoxmlPackage() {
-        this.zipData = null;
+        this.zipData = new byte[0];
         this.zipEntries = null;
         this.contentTypesPath = "[Content_Types].xml";
         this.rootRelsPath = "_rels/.rels";
@@ -35,27 +35,28 @@ public class OoxmlPackage {
     }
 
     private void EnsureEntryIndex() {
-        if (this.zipEntries == null) {
+        List<ZipEntry>? ze = this.zipEntries;
+        if (ze == null) {
             this.entryIndex = null;
             this.indexedEntriesRef = null;
             this.indexedEntryCount = -1;
             return;
         }
-        if (this.entryIndex != null && this.indexedEntriesRef == this.zipEntries && this.indexedEntryCount == this.zipEntries.Count) {
+        if (this.entryIndex != null && this.indexedEntriesRef == ze && this.indexedEntryCount == ze.Count) {
             return;
         }
         Dictionary<string, ZipEntry> idx = new Dictionary<string, ZipEntry>();
-        int limit = this.zipEntries.Count;
+        int limit = ze.Count;
         if (limit > OoxmlPackage.MaxZipEntries) { limit = OoxmlPackage.MaxZipEntries; }
         for (int i = 0; i < limit; i = i + 1) {
-            ZipEntry e = this.zipEntries[i];
+            ZipEntry e = ze[i];
             if (e == null || e.isDirectory) { continue; }
             string norm = OoxmlPackage.NormalizeSegments(e.name);
             if (norm.Length > 0 && !idx.ContainsKey(norm)) { idx[norm] = e; }
         }
         this.entryIndex = idx;
-        this.indexedEntriesRef = this.zipEntries;
-        this.indexedEntryCount = this.zipEntries.Count;
+        this.indexedEntriesRef = ze;
+        this.indexedEntryCount = ze.Count;
         this.extractedTotalBytes = 0L;
         this.budgetedParts = new Dictionary<string, bool>();
     }
@@ -65,17 +66,19 @@ public class OoxmlPackage {
         string normTarget = OoxmlPackage.NormalizeSegments(name);
         if (normTarget.Length == 0) { return false; }
         this.EnsureEntryIndex();
-        return this.entryIndex != null && this.entryIndex.ContainsKey(normTarget);
+        Dictionary<string, ZipEntry>? idx = this.entryIndex;
+        return idx != null && idx.ContainsKey(normTarget);
     }
 
-    public byte[] PartBytes(string name) {
-        if (this.zipData == null || this.zipEntries == null || name == null || name.Length == 0) { return null; }
+    public byte[]? PartBytes(string name) {
+        if (this.zipData == null || this.zipData.Length == 0 || this.zipEntries == null || name == null || name.Length == 0) { return null; }
         string normTarget = OoxmlPackage.NormalizeSegments(name);
         if (normTarget.Length == 0) { return null; }
         this.EnsureEntryIndex();
-        if (this.entryIndex == null) { return null; }
-        ZipEntry e = null;
-        if (!this.entryIndex.TryGetValue(normTarget, out e) || e == null || e.isDirectory) { return null; }
+        Dictionary<string, ZipEntry>? idx = this.entryIndex;
+        if (idx == null) { return null; }
+        ZipEntry e;
+        if (!idx.TryGetValue(normTarget, out e) || e == null || e.isDirectory) { return null; }
         if (e.uncompressedSize < 0 || e.uncompressedSize > OoxmlPackage.MaxPartUncompressedBytes) { return null; }
         bool alreadyBudgeted = this.budgetedParts != null && this.budgetedParts.ContainsKey(normTarget);
         int remaining = OoxmlPackage.MaxPartUncompressedBytes;
@@ -85,7 +88,7 @@ public class OoxmlPackage {
             if (available < (long)remaining) { remaining = (int)available; }
         }
         try {
-            byte[] raw = Zip.Extract(this.zipData, e, remaining);
+            byte[]? raw = Zip.Extract(this.zipData, e, remaining);
             if (raw == null || raw.Length > OoxmlPackage.MaxPartUncompressedBytes) { return null; }
             if (!alreadyBudgeted) {
                 if ((long)raw.Length > OoxmlPackage.MaxTotalUncompressedBytes - this.extractedTotalBytes) { return null; }
@@ -349,15 +352,16 @@ public class OoxmlPackage {
 
     // ---- 关系表 ----
 
-    public static List<OoxmlRelEntry> ParseRels(byte[] bytes) {
+    public static List<OoxmlRelEntry>? ParseRels(byte[]? bytes) {
         if (bytes == null) { return null; }
-        XmlDocument doc = null;
+        XmlDocument? doc = null;
         try {
             doc = XmlDocument.Parse(Encoding.GetString(bytes));
         } catch (XmlException e) {
             return null;
         }
-        XmlNode root = doc.RootElement();
+        if (doc == null) { return null; }
+        XmlNode? root = doc.RootElement();
         if (root == null) { return null; }
         List<OoxmlRelEntry> list = new List<OoxmlRelEntry>();
         List<XmlNode> items = root.ElementChildren();
@@ -374,7 +378,7 @@ public class OoxmlPackage {
         return list;
     }
 
-    public static int MaxRelNumber(List<OoxmlRelEntry> rels) {
+    public static int MaxRelNumber(List<OoxmlRelEntry>? rels) {
         if (rels == null) { return 0; }
         int max = 0;
         for (int i = 0; i < rels.Count; i = i + 1) {
@@ -400,8 +404,9 @@ public class OoxmlPackage {
 
     public List<string> PassthroughParts(Dictionary<string, bool> excluded) {
         List<string> list = new List<string>();
-        if (this.zipEntries == null) { return list; }
-        Dictionary<string, bool> foldedExcluded = null;
+        List<ZipEntry>? ze = this.zipEntries;
+        if (ze == null) { return list; }
+        Dictionary<string, bool>? foldedExcluded = null;
         if (excluded != null && excluded.Count > 0) {
             foldedExcluded = new Dictionary<string, bool>();
             foreach (string ek in excluded) {
@@ -413,10 +418,10 @@ public class OoxmlPackage {
             }
         }
         Dictionary<string, bool> seen = new Dictionary<string, bool>();
-        int limit = this.zipEntries.Count;
+        int limit = ze.Count;
         if (limit > OoxmlPackage.MaxZipEntries) { limit = OoxmlPackage.MaxZipEntries; }
         for (int i = 0; i < limit; i = i + 1) {
-            ZipEntry e = this.zipEntries[i];
+            ZipEntry e = ze[i];
             if (e == null || e.isDirectory) { continue; }
             string norm = OoxmlPackage.NormalizeSegments(e.name);
             if (norm.Length == 0) { continue; }
@@ -432,13 +437,14 @@ public class OoxmlPackage {
 
     public string MergeContentTypes(string xml, List<string> passthrough, List<string> warnings) {
         if (passthrough.Count == 0) { return xml; }
-        XmlDocument outDoc = null;
+        XmlDocument? outDoc = null;
         try {
             outDoc = XmlDocument.Parse(xml);
         } catch (XmlException e) {
             return xml;
         }
-        XmlNode root = outDoc.RootElement();
+        if (outDoc == null) { return xml; }
+        XmlNode? root = outDoc.RootElement();
         if (root == null) { return xml; }
         Dictionary<string, bool> haveOverride = new Dictionary<string, bool>();
         Dictionary<string, bool> haveDefault = new Dictionary<string, bool>();
@@ -457,16 +463,16 @@ public class OoxmlPackage {
         }
         Dictionary<string, string> origOverride = new Dictionary<string, string>();
         Dictionary<string, string> origDefault = new Dictionary<string, string>();
-        byte[] origBytes = this.PartBytes(this.contentTypesPath);
+        byte[]? origBytes = this.PartBytes(this.contentTypesPath);
         if (origBytes != null) {
-            XmlDocument origDoc = null;
+            XmlDocument? origDoc = null;
             try {
                 origDoc = XmlDocument.Parse(Encoding.GetString(origBytes));
             } catch (XmlException e) {
                 origDoc = null;
             }
             if (origDoc != null) {
-                XmlNode origRoot = origDoc.RootElement();
+                XmlNode? origRoot = origDoc.RootElement();
                 if (origRoot != null) {
                     List<XmlNode> items = origRoot.ElementChildren();
                     for (int i = 0; i < items.Count; i = i + 1) {
@@ -517,7 +523,8 @@ public class OoxmlPackage {
                 XmlNode ov = XmlNode.NewElement("Override");
                 ov.SetAttr("PartName", partName);
                 ov.SetAttr("ContentType", ct);
-                if (root.children == null) { root.AddChild(ov); } else { root.children.Add(ov); }
+                List<XmlNode>? rch = root.children;
+                if (rch == null) { root.AddChild(ov); } else { rch.Add(ov); }
                 haveOverride.Add(pnk, true);
                 continue;
             }
@@ -532,16 +539,17 @@ public class OoxmlPackage {
     }
 
     private static void InsertAfterLastDefault(XmlNode root, XmlNode child) {
-        if (root.children == null) { root.AddChild(child); return; }
+        List<XmlNode>? rch = root.children;
+        if (rch == null) { root.AddChild(child); return; }
         int at = 0;
         bool any = false;
-        for (int i = 0; i < root.children.Count; i = i + 1) {
-            XmlNode n = root.children[i];
+        for (int i = 0; i < rch.Count; i = i + 1) {
+            XmlNode n = rch[i];
             if (n.kind != 0 || n.name != "Default") { continue; }
             at = i + 1;
             any = true;
         }
-        if (!any) { root.children.Insert(0, child); return; }
-        root.children.Insert(at, child);
+        if (!any) { rch.Insert(0, child); return; }
+        rch.Insert(at, child);
     }
 }

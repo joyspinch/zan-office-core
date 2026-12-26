@@ -184,7 +184,7 @@ public class TableDef {
                 colName = this.columns[i].name;
             }
             if (hdrRow >= 0 && sheet != null) {
-                Cell hc = sheet.GetCell(hdrRow, this.range.minCol + i);
+                Cell? hc = sheet.GetCell(hdrRow, this.range.minCol + i);
                 if (hc != null && hc.kind != CellValueKind.Blank) {
                     string txt = hc.kind == CellValueKind.Text ? sheet.strings.Get(hc.textId)
                         : (hc.kind == CellValueKind.Number ? hc.number.ToString() : (hc.flag ? "TRUE" : "FALSE"));

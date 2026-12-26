@@ -24,7 +24,7 @@ public class CellValue {
         this.number = 0.0;
         this.flag = false;
         this.error = CellError.None;
-        this.text = null;
+        this.text = "";
     }
 
     // 空值。
@@ -40,7 +40,7 @@ public class CellValue {
     }
 
     // 文本（null 视为空值——外部输入常带 null，这里收口）。
-    public static CellValue Text(string s) {
+    public static CellValue Text(string? s) {
         if (s == null) { return CellValue.Blank(); }
         CellValue v = new CellValue(CellValueKind.Text);
         v.text = s;
@@ -55,10 +55,10 @@ public class CellValue {
     }
 
     // 错误值（info 为可选补充信息，如引擎诊断；null 也可以）。
-    public static CellValue Error(CellError code, string info) {
+    public static CellValue Error(CellError code, string? info) {
         CellValue v = new CellValue(CellValueKind.Error);
         v.error = code;
-        v.text = info;
+        v.text = info != null ? info : "";
         return v;
     }
 

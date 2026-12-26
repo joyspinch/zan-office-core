@@ -25,8 +25,8 @@ public class DeleteRowsCommand : DocumentCommand {
     private bool savedHyperlinksModified;
     private Dictionary<long, string> savedRichRaw;
     private Dictionary<long, string> savedRichPlain;
-    private StructuralOps.ExtrasSnapshot savedExtraState;
-    private StructuralOps.WorkbookExtrasSnapshot savedWbExtras;
+    private StructuralOps.ExtrasSnapshot? savedExtraState;
+    private StructuralOps.WorkbookExtrasSnapshot? savedWbExtras;
 
     public DeleteRowsCommand(int sheetId, int rowIndex, int count) : base("删除行", sheetId) {
         this.rowIndex = rowIndex;
@@ -54,7 +54,7 @@ public class DeleteRowsCommand : DocumentCommand {
     }
 
     public override bool Execute(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return this.FailWith("sheet not found: " + this.sheetId.ToString()); }
         if (this.rowIndex < 0 || this.rowIndex >= Sheet.MaxRows || this.count < 1 ||
             this.count > Sheet.MaxRows - this.rowIndex) {
@@ -95,7 +95,7 @@ public class DeleteRowsCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        Sheet sheet = doc.GetSheet(this.sheetId);
+        Sheet? sheet = doc.GetSheet(this.sheetId);
         if (sheet == null) { return; }
         StructuralOps.RestoreFormulas(doc, this.formulaSnaps);
         StructuralOps.ShiftRows(sheet, this.rowIndex, this.count);
@@ -116,7 +116,9 @@ public class DeleteRowsCommand : DocumentCommand {
         sheet.hyperlinksModified = this.savedHyperlinksModified;
         sheet.richTextRaw = this.savedRichRaw;
         sheet.richTextPlain = this.savedRichPlain;
-        if (this.savedExtraState != null) { this.savedExtraState.Restore(sheet); }
-        if (this.savedWbExtras != null) { this.savedWbExtras.Restore(doc); }
+        StructuralOps.ExtrasSnapshot? ex = this.savedExtraState;
+        if (ex != null) { ex.Restore(sheet); }
+        StructuralOps.WorkbookExtrasSnapshot? wbEx = this.savedWbExtras;
+        if (wbEx != null) { wbEx.Restore(doc); }
     }
 }

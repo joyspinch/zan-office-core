@@ -6,7 +6,7 @@ namespace Zan.Office.Core.Commands;
 // 删除工作表（最后一张不允许删）。撤销把整张表放回原下标并恢复活动表。
 public class RemoveSheetCommand : DocumentCommand {
     private int targetId;
-    private Sheet removed;
+    private Sheet? removed;
     private int removedIndex;
     private int savedActiveId;
 
@@ -21,7 +21,7 @@ public class RemoveSheetCommand : DocumentCommand {
         int idx = doc.IndexOfSheet(this.targetId);
         if (idx < 0) { return this.FailWith("sheet not found: " + this.targetId.ToString()); }
         this.savedActiveId = doc.activeSheetId;
-        Sheet s = doc.RemoveSheet(this.targetId);
+        Sheet? s = doc.RemoveSheet(this.targetId);
         if (s == null) {
             return this.FailWith("cannot remove the last sheet");
         }
@@ -33,8 +33,9 @@ public class RemoveSheetCommand : DocumentCommand {
     }
 
     public override void Undo(Workbook doc) {
-        if (this.removed == null) { return; }
-        doc.ReinsertSheet(this.removed, this.removedIndex);
+        Sheet? rem = this.removed;
+        if (rem == null) { return; }
+        doc.ReinsertSheet(rem, this.removedIndex);
         doc.activeSheetId = this.savedActiveId;
         this.removed = null;
     }
