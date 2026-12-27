@@ -1,34 +1,115 @@
+using System;
+using System.Runtime.InteropServices;
+
 namespace Zan.Office.Core;
 
 // A1 记法与 0 基坐标互转。行 0..1048575、列 0..16383（xlsx 上限）。
 // "A1" 里列是字母（0 基 col 0 = "A"，16383 = "XFD"），行号是 1 基显示。
 // 严格解析：非法输入返回 false / -1，绝不静默当 0。
 public class A1 {
+    private static readonly string[] SingleCols = new string[] {
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+        "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"
+    };
+
+    [AlwaysInline]
+    private static int ColLen(int col) {
+        if (col < 26 || col > 16383) { return 1; }
+        return col < 702 ? 2 : 3;
+    }
+
+    [AlwaysInline]
+    private static int IntLen(int v) {
+        int extra = 0;
+        if (v < 0) { extra = 1; v = 0 - v; }
+        if (v < 10) { return extra + 1; }
+        if (v < 100) { return extra + 2; }
+        if (v < 1000) { return extra + 3; }
+        if (v < 10000) { return extra + 4; }
+        if (v < 100000) { return extra + 5; }
+        if (v < 1000000) { return extra + 6; }
+        if (v < 10000000) { return extra + 7; }
+        if (v < 100000000) { return extra + 8; }
+        if (v < 1000000000) { return extra + 9; }
+        return extra + 10;
+    }
+
+    [AlwaysInline]
+    private static int WriteColInto(nint dst, int pos, int col) {
+        if (col < 0 || col > 16383) {
+            NativeMemory.At<byte>(dst, (long)pos) = (byte)63;
+            return pos + 1;
+        }
+        if (col < 26) {
+            NativeMemory.At<byte>(dst, (long)pos) = (byte)(65 + col);
+            return pos + 1;
+        }
+        int c1 = col / 26 - 1;
+        if (c1 < 26) {
+            NativeMemory.At<byte>(dst, (long)pos) = (byte)(65 + c1);
+            NativeMemory.At<byte>(dst, (long)(pos + 1)) = (byte)(65 + (col % 26));
+            return pos + 2;
+        }
+        int c2 = c1 / 26 - 1;
+        NativeMemory.At<byte>(dst, (long)pos) = (byte)(65 + c2);
+        NativeMemory.At<byte>(dst, (long)(pos + 1)) = (byte)(65 + (c1 % 26));
+        NativeMemory.At<byte>(dst, (long)(pos + 2)) = (byte)(65 + (col % 26));
+        return pos + 3;
+    }
+
+    [AlwaysInline]
+    private static int WriteRowInto(nint dst, int pos, int val) {
+        if (val < 0) {
+            NativeMemory.At<byte>(dst, (long)pos) = (byte)45;
+            pos = pos + 1;
+            val = 0 - val;
+        }
+        if (val < 10) {
+            NativeMemory.At<byte>(dst, (long)pos) = (byte)(48 + val);
+            return pos + 1;
+        }
+        int start = pos;
+        int v = val;
+        while (v > 0) {
+            int q = v / 10;
+            NativeMemory.At<byte>(dst, (long)pos) = (byte)(48 + (v - q * 10));
+            pos = pos + 1;
+            v = q;
+        }
+        int lo = start;
+        int hi = pos - 1;
+        while (lo < hi) {
+            byte tmp = NativeMemory.At<byte>(dst, (long)lo);
+            NativeMemory.At<byte>(dst, (long)lo) = NativeMemory.At<byte>(dst, (long)hi);
+            NativeMemory.At<byte>(dst, (long)hi) = tmp;
+            lo = lo + 1;
+            hi = hi - 1;
+        }
+        return pos;
+    }
+
     // 0 基列号 → 列名（"A".."XFD"）；越界返回 "?"（探针/日志可见的哨兵，不是合法列名）。
     public static string ColumnName(int col) {
         if (col < 0 || col > 16383) { return "?"; }
-        byte[] buf = new byte[4];
-        int p = 4;
-        int c = col;
-        while (c >= 0) {
-            p = p - 1;
-            buf[p] = (byte)(65 + (c % 26));
-            c = c / 26 - 1;
-        }
-        return buf.ToStr(p, 4 - p);
+        if (col < 26) { return A1.SingleCols[col]; }
+        int len = col < 702 ? 2 : 3;
+        string s = ZanCoreRt.StrAlloc((long)len);
+        A1.WriteColInto((nint)s, 0, col);
+        return s;
     }
 
     // 列名 → 0 基列号；非法（空/含非字母/超 XFD）返回 -1。
     // 双射 26 进制：字母位先 +1 累积，最后整体 -1（否则 AA 会被算成 0 而不是 26）。
     public static int ColumnIndex(string name) {
-        if (name == null || name.Length == 0 || name.Length > 3) { return 0 - 1; }
+        if (name == null) { return 0 - 1; }
+        int len = name.Length;
+        if (len == 0 || len > 3) { return 0 - 1; }
+        nint p = (nint)name;
         int v = 0;
-        for (int i = 0; i < name.Length; i = i + 1) {
-            int c = name[i];
-            int d = 0 - 1;
-            if (c >= 65 && c <= 90) { d = c - 65; }            // 'A'..'Z'
-            if (c >= 97 && c <= 122) { d = c - 97; }           // 'a'..'z'
-            if (d < 0) { return 0 - 1; }
+        for (int i = 0; i < len; i = i + 1) {
+            int c = (int)NativeMemory.At<byte>(p, (long)i);
+            int d = (c | 32) - 97;
+            if ((uint)d >= 26u) { return 0 - 1; }
             v = v * 26 + d + 1;
         }
         if (v > 16384) { return 0 - 1; }
@@ -37,36 +118,43 @@ public class A1 {
 
     // 0 基 (row,col) → "B3" 形态。
     public static string CellName(int row, int col) {
-        return A1.ColumnName(col) + (row + 1).ToString();
+        int r1 = row + 1;
+        int total = A1.ColLen(col) + A1.IntLen(r1);
+        string s = ZanCoreRt.StrAlloc((long)total);
+        nint dp = (nint)s;
+        int pos = A1.WriteColInto(dp, 0, col);
+        A1.WriteRowInto(dp, pos, r1);
+        return s;
     }
 
     // "B3" → 0 基 row=2, col=1。严格解析，非法返回 false。
     public static bool TryParseCell(string text, out int row, out int col) {
         row = 0 - 1;
         col = 0 - 1;
-        if (text == null || text.Length == 0) { return false; }
+        if (text == null) { return false; }
+        int len = text.Length;
+        if (len == 0) { return false; }
+        nint p = (nint)text;
         int i = 0;
         int colV = 0;
         int letters = 0;
-        while (i < text.Length && letters < 3) {
-            int c = text[i];
-            int d = 0 - 1;
-            if (c >= 65 && c <= 90) { d = c - 65; }
-            if (c >= 97 && c <= 122) { d = c - 97; }
-            if (d < 0) { break; }
+        while (i < len && letters < 3) {
+            int c = (int)NativeMemory.At<byte>(p, (long)i);
+            int d = (c | 32) - 97;
+            if ((uint)d >= 26u) { break; }
             colV = colV * 26 + d + 1;
             letters = letters + 1;
             i = i + 1;
         }
-        if (i < text.Length && A1.IsColLetter(text[i])) { return false; }
-        if (letters == 0 || colV > Sheet.MaxCols) { return false; }
-        if (i >= text.Length) { return false; }
+        if (letters == 0 || colV > Sheet.MaxCols || i >= len) { return false; }
+        int cNext = (int)NativeMemory.At<byte>(p, (long)i);
+        if ((uint)((cNext | 32) - 97) < 26u) { return false; }
         int rowV = 0;
         int digits = 0;
-        while (i < text.Length) {
-            int c = text[i];
-            if (c < 48 || c > 57) { return false; }
-            rowV = rowV * 10 + (c - 48);
+        while (i < len) {
+            int d = (int)NativeMemory.At<byte>(p, (long)i) - 48;
+            if ((uint)d >= 10u) { return false; }
+            rowV = rowV * 10 + d;
             i = i + 1;
             digits = digits + 1;
             if (digits > 8) { return false; }
@@ -77,15 +165,22 @@ public class A1 {
         return true;
     }
 
-    private static bool IsColLetter(int c) {
-        return (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
-    }
-
     // 区域 → A1 文本：单格 "B3"，矩形 "A1:C4"。
     public static string RangeName(RangeRef r) {
         if (r.IsSingleCell()) {
             return A1.CellName(r.minRow, r.minCol);
         }
-        return A1.CellName(r.minRow, r.minCol) + ":" + A1.CellName(r.maxRow, r.maxCol);
+        int r1 = r.minRow + 1;
+        int r2 = r.maxRow + 1;
+        int total = A1.ColLen(r.minCol) + A1.IntLen(r1) + 1 + A1.ColLen(r.maxCol) + A1.IntLen(r2);
+        string s = ZanCoreRt.StrAlloc((long)total);
+        nint dp = (nint)s;
+        int pos = A1.WriteColInto(dp, 0, r.minCol);
+        pos = A1.WriteRowInto(dp, pos, r1);
+        NativeMemory.At<byte>(dp, (long)pos) = (byte)58;
+        pos = pos + 1;
+        pos = A1.WriteColInto(dp, pos, r.maxCol);
+        A1.WriteRowInto(dp, pos, r2);
+        return s;
     }
 }

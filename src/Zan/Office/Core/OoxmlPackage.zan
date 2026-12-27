@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Text;
 using Zan.IO.Compression;
 using Zan.Xml;
@@ -110,60 +111,104 @@ public class OoxmlPackage {
     }
 
     public static string DirName(string path) {
-        if (path == null) { return ""; }
-        string p = path.Replace("\\", "/");
+        if (path == null || path.Length == 0) { return ""; }
+        string p = path.IndexOf("\\") >= 0 ? path.Replace("\\", "/") : path;
         int slash = p.LastIndexOf("/");
         return slash < 0 ? "" : p.Substring(0, slash + 1);
     }
 
     public static string BaseName(string path) {
-        if (path == null) { return ""; }
-        string p = path.Replace("\\", "/");
+        if (path == null || path.Length == 0) { return ""; }
+        string p = path.IndexOf("\\") >= 0 ? path.Replace("\\", "/") : path;
         int slash = p.LastIndexOf("/");
         return slash < 0 ? p : p.Substring(slash + 1);
     }
 
     public static string RelsPathFor(string partPath) {
-        return OoxmlPackage.DirName(partPath) + "_rels/" + OoxmlPackage.BaseName(partPath) + ".rels";
+        if (partPath == null || partPath.Length == 0) { return "_rels/.rels"; }
+        string p = partPath.IndexOf("\\") >= 0 ? partPath.Replace("\\", "/") : partPath;
+        int slash = p.LastIndexOf("/");
+        int dirLen = slash < 0 ? 0 : (slash + 1);
+        int baseLen = p.Length - dirLen;
+        int total = dirLen + 6 + baseLen + 5;
+        string outStr = ZanCoreRt.StrAlloc((long)total);
+        nint dp = (nint)outStr;
+        nint sp = (nint)p;
+        if (dirLen > 0) { NativeMemory.Copy(dp, sp, dirLen); }
+        NativeMemory.Copy(dp + (nint)dirLen, (nint)"_rels/", 6);
+        if (baseLen > 0) { NativeMemory.Copy(dp + (nint)(dirLen + 6), sp + (nint)dirLen, baseLen); }
+        NativeMemory.Copy(dp + (nint)(dirLen + 6 + baseLen), (nint)".rels", 5);
+        return outStr;
     }
 
     public static string ResolveTarget(string basePartPath, string target) {
         if (target == null || target.Length == 0) { return ""; }
-        string clean = target.Replace("\\", "/");
-        if (clean.StartsWith("/")) { return OoxmlPackage.NormalizeSegments(clean.Substring(1)); }
+        string clean = target.IndexOf("\\") >= 0 ? target.Replace("\\", "/") : target;
+        if (NativeMemory.At<byte>((nint)clean, 0L) == 47) { return OoxmlPackage.NormalizeSegments(clean.Substring(1)); }
         return OoxmlPackage.NormalizeSegments(OoxmlPackage.DirName(basePartPath) + clean);
     }
 
     public static string NormalizeSegments(string path) {
-        if (path == null || path.Length == 0) { return ""; }
-        for (int c = 0; c < path.Length; c = c + 1) {
-            if ((path[c] & 255) < 32) { return ""; }
+        if (path == null) { return ""; }
+        int n = path.Length;
+        if (n == 0) { return ""; }
+        nint p = (nint)path;
+        bool needNorm = false;
+        byte b0 = NativeMemory.At<byte>(p, 0L);
+        if (b0 == 47 || b0 == 46 || NativeMemory.At<byte>(p, (long)(n - 1)) == 47) { needNorm = true; }
+        byte prev = 0;
+        for (int c = 0; c < n; c = c + 1) {
+            byte ch = NativeMemory.At<byte>(p, (long)c);
+            if (ch < 32) { return ""; }
+            if (ch == 92 || (prev == 47 && (ch == 47 || ch == 46))) { needNorm = true; }
+            prev = ch;
         }
-        if (path[0] != 47 && path[0] != 46 && path[path.Length - 1] != 47 &&
-            !path.Contains("\\") && !path.Contains("//") && !path.Contains("/.")) {
-            return path;
-        }
-        string norm = path.Replace("\\", "/");
-        List<string> segs = new List<string>();
+        if (!needNorm) { return path; }
+        string norm = path.IndexOf("\\") >= 0 ? path.Replace("\\", "/") : path;
+        int nl = norm.Length;
+        nint np = (nint)norm;
+        int[] segStarts = new int[32];
+        int[] segLens = new int[32];
+        int segCount = 0;
         int i = 0;
-        while (i < norm.Length) {
-            int slash = norm.IndexOf("/", i);
-            string seg = slash < 0 ? norm.Substring(i) : norm.Substring(i, slash - i);
-            if (seg == "..") {
-                if (segs.Count == 0) { return ""; }
-                segs.RemoveAt(segs.Count - 1);
-            } else if (seg.Length > 0 && seg != ".") {
-                segs.Add(seg);
+        while (i < nl) {
+            int j = i;
+            while (j < nl && NativeMemory.At<byte>(np, (long)j) != 47) { j = j + 1; }
+            int slen = j - i;
+            if (slen == 2 && NativeMemory.At<byte>(np, (long)i) == 46 && NativeMemory.At<byte>(np, (long)(i + 1)) == 46) {
+                if (segCount == 0) { return ""; }
+                segCount = segCount - 1;
+            } else if (slen > 0 && !(slen == 1 && NativeMemory.At<byte>(np, (long)i) == 46)) {
+                if (segCount >= segStarts.Length) {
+                    int ns = segStarts.Length * 2;
+                    int[] nss = new int[ns];
+                    int[] nsl = new int[ns];
+                    for (int t = 0; t < segCount; t = t + 1) { nss[t] = segStarts[t]; nsl[t] = segLens[t]; }
+                    segStarts = nss;
+                    segLens = nsl;
+                }
+                segStarts[segCount] = i;
+                segLens[segCount] = slen;
+                segCount = segCount + 1;
             }
-            if (slash < 0) { break; }
-            i = slash + 1;
+            i = j + 1;
         }
-        StringBuilder sb = new StringBuilder();
-        for (int k = 0; k < segs.Count; k = k + 1) {
-            if (k > 0) { sb.Append("/"); }
-            sb.Append(segs[k]);
+        if (segCount == 0) { return ""; }
+        int outLen = segCount - 1;
+        for (int k = 0; k < segCount; k = k + 1) { outLen = outLen + segLens[k]; }
+        string outStr = ZanCoreRt.StrAlloc((long)outLen);
+        nint dp = (nint)outStr;
+        int wp = 0;
+        for (int k = 0; k < segCount; k = k + 1) {
+            if (k > 0) {
+                NativeMemory.At<byte>(dp, (long)wp) = (byte)47;
+                wp = wp + 1;
+            }
+            int sl = segLens[k];
+            NativeMemory.Copy(dp + (nint)wp, np + (nint)segStarts[k], sl);
+            wp = wp + sl;
         }
-        return sb.ToString();
+        return outStr;
     }
 
     public static string TypeTail(string type) {
@@ -181,18 +226,24 @@ public class OoxmlPackage {
     }
 
     public static string FoldedKey(string s) {
-        if (s == null || s.Length == 0) { return ""; }
+        if (s == null) { return ""; }
+        int n = s.Length;
+        if (n == 0) { return ""; }
+        nint sp = (nint)s;
         int firstUpper = -1;
-        for (int i = 0; i < s.Length; i = i + 1) {
-            int c = s[i] & 255;
+        for (int i = 0; i < n; i = i + 1) {
+            byte c = NativeMemory.At<byte>(sp, (long)i);
             if (c >= 65 && c <= 90) { firstUpper = i; break; }
         }
         if (firstUpper < 0) { return s; }
-        byte[] buf = Encoding.GetBytes(s);
-        for (int i = firstUpper; i < buf.Length; i = i + 1) {
-            if (buf[i] >= 65 && buf[i] <= 90) { buf[i] = (byte)(buf[i] + 32); }
+        string outStr = ZanCoreRt.StrAlloc((long)n);
+        nint dp = (nint)outStr;
+        if (firstUpper > 0) { NativeMemory.Copy(dp, sp, firstUpper); }
+        for (int i = firstUpper; i < n; i = i + 1) {
+            byte c = NativeMemory.At<byte>(sp, (long)i);
+            NativeMemory.At<byte>(dp, (long)i) = (c >= 65 && c <= 90) ? (byte)(c + 32) : c;
         }
-        return buf.ToStr(0, buf.Length);
+        return outStr;
     }
 
     // ---- 跨格式共享 OOXML 严格整数解析、文本净化、XML 转义与媒体类型映射 ----
@@ -252,35 +303,39 @@ public class OoxmlPackage {
 
     // 剔除 XML 1.0 禁止的控制字符（<32，保留 \t=9 与 \n=10），无控制字符时零分配直通，含控制字符时区间切片。
     public static string CleanXmlText(string s) {
-        if (s == null || s.Length == 0) { return ""; }
+        if (s == null) { return ""; }
         int n = s.Length;
+        if (n == 0) { return ""; }
+        nint sp = (nint)s;
         int first = -1;
         for (int i = 0; i < n; i = i + 1) {
-            int c = s[i] & 255;
+            byte c = NativeMemory.At<byte>(sp, (long)i);
             if (c < 32 && c != 9 && c != 10) { first = i; break; }
         }
         if (first < 0) { return s; }
-        StringBuilder sb = new StringBuilder(n);
-        int segStart = 0;
-        for (int i = first; i < n; i = i + 1) {
-            int c = s[i] & 255;
-            if (c < 32 && c != 9 && c != 10) {
-                if (i > segStart) { sb.Append(new StringView((nint)s + (nint)segStart, i - segStart)); }
-                segStart = i + 1;
+        byte[] buf = new byte[n];
+        nint dp = (nint)buf;
+        if (first > 0) { NativeMemory.Copy(dp, sp, first); }
+        int wp = first;
+        for (int i = first + 1; i < n; i = i + 1) {
+            byte c = NativeMemory.At<byte>(sp, (long)i);
+            if (c >= 32 || c == 9 || c == 10) {
+                NativeMemory.At<byte>(dp, (long)wp) = c;
+                wp = wp + 1;
             }
         }
-        if (segStart < n) { sb.Append(new StringView((nint)s + (nint)segStart, n - segStart)); }
-        return sb.ToString();
+        return buf.ToStr(0, wp);
     }
 
     public static void AppendEscapedXmlText(StringBuilder sb, string s, int first) {
         if (s == null || s.Length == 0) { return; }
         int n = s.Length;
+        nint sp = (nint)s;
         int segStart = 0;
         for (int i = first; i < n; i = i + 1) {
-            int c = s[i] & 255;
+            byte c = NativeMemory.At<byte>(sp, (long)i);
             if (c == 38 || c == 60 || c == 62 || (c < 32 && c != 9 && c != 10)) {
-                if (i > segStart) { sb.Append(new StringView((nint)s + (nint)segStart, i - segStart)); }
+                if (i > segStart) { sb.Append(new StringView(sp + (nint)segStart, i - segStart)); }
                 if (c == 38) { sb.Append("&amp;"); }
                 else if (c == 60) { sb.Append("&lt;"); }
                 else if (c == 62) { sb.Append("&gt;"); }
@@ -289,47 +344,76 @@ public class OoxmlPackage {
             }
         }
         if (segStart == 0) { sb.Append(s); }
-        else if (segStart < n) { sb.Append(new StringView((nint)s + (nint)segStart, n - segStart)); }
+        else if (segStart < n) { sb.Append(new StringView(sp + (nint)segStart, n - segStart)); }
     }
 
     public static string EscXmlText(string s) {
-        if (s == null || s.Length == 0) { return ""; }
+        if (s == null) { return ""; }
         int n = s.Length;
+        if (n == 0) { return ""; }
+        nint sp = (nint)s;
         int first = -1;
         for (int i = 0; i < n; i = i + 1) {
-            int c = s[i] & 255;
+            byte c = NativeMemory.At<byte>(sp, (long)i);
             if (c == 38 || c == 60 || c == 62 || (c < 32 && c != 9 && c != 10)) { first = i; break; }
         }
         if (first < 0) { return s; }
-        StringBuilder sb = new StringBuilder(n + 16);
-        OoxmlPackage.AppendEscapedXmlText(sb, s, first);
-        return sb.ToString();
+        int extra = 0;
+        for (int i = first; i < n; i = i + 1) {
+            byte c = NativeMemory.At<byte>(sp, (long)i);
+            if (c == 38 || c == 13) { extra = extra + 4; }
+            else if (c == 60 || c == 62) { extra = extra + 3; }
+            else if (c < 32 && c != 9 && c != 10) { extra = extra - 1; }
+        }
+        string outStr = ZanCoreRt.StrAlloc((long)(n + extra));
+        nint dp = (nint)outStr;
+        if (first > 0) { NativeMemory.Copy(dp, sp, first); }
+        int wp = first;
+        for (int i = first; i < n; i = i + 1) {
+            byte c = NativeMemory.At<byte>(sp, (long)i);
+            if (c == 38) { NativeMemory.Copy(dp + (nint)wp, (nint)"&amp;", 5); wp = wp + 5; }
+            else if (c == 60) { NativeMemory.Copy(dp + (nint)wp, (nint)"&lt;", 4); wp = wp + 4; }
+            else if (c == 62) { NativeMemory.Copy(dp + (nint)wp, (nint)"&gt;", 4); wp = wp + 4; }
+            else if (c == 13) { NativeMemory.Copy(dp + (nint)wp, (nint)"&#13;", 5); wp = wp + 5; }
+            else if (c < 32 && c != 9 && c != 10) { }
+            else { NativeMemory.At<byte>(dp, (long)wp) = c; wp = wp + 1; }
+        }
+        return outStr;
     }
 
     public static string EscXmlAttr(string s) {
-        if (s == null || s.Length == 0) { return ""; }
+        if (s == null) { return ""; }
         int n = s.Length;
+        if (n == 0) { return ""; }
+        nint sp = (nint)s;
         int first = -1;
         for (int i = 0; i < n; i = i + 1) {
-            int c = s[i] & 255;
+            byte c = NativeMemory.At<byte>(sp, (long)i);
             if (c == 38 || c == 60 || c == 62 || c == 34 || c < 32) { first = i; break; }
         }
         if (first < 0) { return s; }
-        StringBuilder sb = new StringBuilder(n + 16);
-        int segStart = 0;
+        int extra = 0;
         for (int i = first; i < n; i = i + 1) {
-            int c = s[i] & 255;
-            if (c == 38 || c == 60 || c == 62 || c == 34 || c < 32) {
-                if (i > segStart) { sb.Append(new StringView((nint)s + (nint)segStart, i - segStart)); }
-                if (c == 38) { sb.Append("&amp;"); }
-                else if (c == 60) { sb.Append("&lt;"); }
-                else if (c == 62) { sb.Append("&gt;"); }
-                else if (c == 34) { sb.Append("&quot;"); }
-                segStart = i + 1;
-            }
+            byte c = NativeMemory.At<byte>(sp, (long)i);
+            if (c == 34) { extra = extra + 5; }
+            else if (c == 38) { extra = extra + 4; }
+            else if (c == 60 || c == 62) { extra = extra + 3; }
+            else if (c < 32) { extra = extra - 1; }
         }
-        if (segStart < n) { sb.Append(new StringView((nint)s + (nint)segStart, n - segStart)); }
-        return sb.ToString();
+        string outStr = ZanCoreRt.StrAlloc((long)(n + extra));
+        nint dp = (nint)outStr;
+        if (first > 0) { NativeMemory.Copy(dp, sp, first); }
+        int wp = first;
+        for (int i = first; i < n; i = i + 1) {
+            byte c = NativeMemory.At<byte>(sp, (long)i);
+            if (c == 38) { NativeMemory.Copy(dp + (nint)wp, (nint)"&amp;", 5); wp = wp + 5; }
+            else if (c == 60) { NativeMemory.Copy(dp + (nint)wp, (nint)"&lt;", 4); wp = wp + 4; }
+            else if (c == 62) { NativeMemory.Copy(dp + (nint)wp, (nint)"&gt;", 4); wp = wp + 4; }
+            else if (c == 34) { NativeMemory.Copy(dp + (nint)wp, (nint)"&quot;", 6); wp = wp + 6; }
+            else if (c < 32) { }
+            else { NativeMemory.At<byte>(dp, (long)wp) = c; wp = wp + 1; }
+        }
+        return outStr;
     }
 
     public static string MediaContentType(string ext, string fallback) {
@@ -389,14 +473,16 @@ public class OoxmlPackage {
     }
 
     public static int RelNumber(string id) {
-        if (id == null || !id.StartsWith("rId")) { return -1; }
-        string s = id.Substring(3);
-        if (s.Length == 0) { return -1; }
+        if (id == null) { return -1; }
+        int len = id.Length;
+        if (len <= 3) { return -1; }
+        nint p = (nint)id;
+        if (NativeMemory.At<byte>(p, 0L) != 114 || NativeMemory.At<byte>(p, 1L) != 73 || NativeMemory.At<byte>(p, 2L) != 100) { return -1; }
         int v = 0;
-        for (int i = 0; i < s.Length; i = i + 1) {
-            int c = s[i];
-            if (c < 48 || c > 57) { return -1; }
-            v = v * 10 + (c - 48);
+        for (int i = 3; i < len; i = i + 1) {
+            int d = (int)NativeMemory.At<byte>(p, (long)i) - 48;
+            if ((uint)d >= 10u) { return -1; }
+            v = v * 10 + d;
             if (v > 1000000) { return -1; }
         }
         return v;

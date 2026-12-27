@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Zan.Security.Cryptography;
 using System.Text;
 using Zan.Xml;
@@ -32,7 +33,7 @@ public static class OoxmlAgileCrypto {
         if (src == null || len <= 0) { return new byte[0]; }
         int n = len < src.Length ? len : src.Length;
         byte[] outb = new byte[n];
-        for (int i = 0; i < n; i = i + 1) { outb[i] = src[i]; }
+        NativeMemory.Copy((nint)outb, (nint)src, n);
         return outb;
     }
 
@@ -41,7 +42,7 @@ public static class OoxmlAgileCrypto {
         int take = len;
         if (off + take > src.Length) { take = src.Length - off; }
         byte[] outb = new byte[take];
-        for (int i = 0; i < take; i = i + 1) { outb[i] = src[off + i]; }
+        NativeMemory.Copy((nint)outb, (nint)src + (nint)off, take);
         return outb;
     }
 
@@ -49,8 +50,8 @@ public static class OoxmlAgileCrypto {
         int la = a == null ? 0 : a.Length;
         int lb = b == null ? 0 : b.Length;
         byte[] outb = new byte[la + lb];
-        for (int i = 0; i < la; i = i + 1) { outb[i] = a[i]; }
-        for (int i = 0; i < lb; i = i + 1) { outb[la + i] = b[i]; }
+        if (la > 0) { NativeMemory.Copy((nint)outb, (nint)a, la); }
+        if (lb > 0) { NativeMemory.Copy((nint)outb + (nint)la, (nint)b, lb); }
         return outb;
     }
 
@@ -401,24 +402,59 @@ public static class OoxmlAgileCrypto {
         return CfbfWriter.Write(entries);
     }
 
-    // MS-OFFCRYPTO 2.3.4.11 口令派生基哈希：H_{spin}（原地复用 4+hashLen 缓冲避免高迭代分配）。
+    // MS-OFFCRYPTO 2.3.4.11 口令派生基哈希：H_{spin}（单次算法分派 + 原地复用缓冲避免 10 万次 ToUpper 分配）。
     static byte[]? DeriveIteratedHash(string hashAlg, byte[] salt, string password, int spinCount) {
-        int hLen = OoxmlAgileCrypto.HashLengthForAlg(hashAlg);
-        if (hLen <= 0) { return null; }
+        string a = hashAlg == null ? "" : hashAlg.ToUpper();
+        int algCode = -1;
+        int hLen = 0;
+        if (a == "SHA512" || a == "SHA-512") { algCode = 0; hLen = 64; }
+        else if (a == "SHA384" || a == "SHA-384") { algCode = 1; hLen = 48; }
+        else if (a == "SHA256" || a == "SHA-256") { algCode = 2; hLen = 32; }
+        else if (a == "SHA1" || a == "SHA-1") { algCode = 3; hLen = 20; }
+        if (algCode < 0) { return null; }
         byte[] pwUtf16 = OoxmlAgileCrypto.Utf16LeBytes(password);
         byte[] init = OoxmlAgileCrypto.ConcatBytes(salt, pwUtf16);
-        byte[]? h0 = OoxmlAgileCrypto.ComputeHash(hashAlg, init, init.Length);
+        byte[]? h0 = OoxmlAgileCrypto.ComputeHash(a, init, init.Length);
         if (h0 == null || h0.Length < hLen) { return null; }
         byte[] h = h0;
 
-        byte[] roundBuf = new byte[4 + hLen];
+        int rLen = 4 + hLen;
+        byte[] roundBuf = new byte[rLen];
+        nint rp = (nint)roundBuf;
+        nint rp4 = rp + (nint)4;
+        // 零分配硬件直写快路径（SHA-512/SHA-256/SHA-1）：10 万轮零托管数组分配
+        if (algCode == 0 || algCode == 2 || algCode == 3) {
+            NativeMemory.Copy(rp4, (nint)h, hLen);
+            byte[] nextBuf = new byte[hLen];
+            nint np = (nint)nextBuf;
+            bool hwOk = true;
+            for (int i = 0; i < spinCount; i = i + 1) {
+                NativeMemory.At<byte>(rp, 0L) = (byte)(i & 255);
+                NativeMemory.At<byte>(rp, 1L) = (byte)((i >> 8) & 255);
+                NativeMemory.At<byte>(rp, 2L) = (byte)((i >> 16) & 255);
+                NativeMemory.At<byte>(rp, 3L) = (byte)((i >> 24) & 255);
+                long rc = algCode == 0 ? NativeMemory.Sha512Into(rp, (long)rLen, np)
+                    : (algCode == 2 ? NativeMemory.Sha256Into(rp, (long)rLen, np)
+                    : NativeMemory.Sha1Into(rp, (long)rLen, np));
+                if (rc < 0L) { hwOk = false; break; }
+                NativeMemory.Copy(rp4, np, hLen);
+            }
+            if (hwOk) {
+                return nextBuf;
+            }
+        }
+        string roundStr = roundBuf;
         for (int i = 0; i < spinCount; i = i + 1) {
-            roundBuf[0] = (byte)(i & 255);
-            roundBuf[1] = (byte)((i >> 8) & 255);
-            roundBuf[2] = (byte)((i >> 16) & 255);
-            roundBuf[3] = (byte)((i >> 24) & 255);
-            for (int k = 0; k < hLen; k = k + 1) { roundBuf[4 + k] = h[k]; }
-            byte[]? nextH = OoxmlAgileCrypto.ComputeHash(hashAlg, roundBuf, 4 + hLen);
+            NativeMemory.At<byte>(rp, 0L) = (byte)(i & 255);
+            NativeMemory.At<byte>(rp, 1L) = (byte)((i >> 8) & 255);
+            NativeMemory.At<byte>(rp, 2L) = (byte)((i >> 16) & 255);
+            NativeMemory.At<byte>(rp, 3L) = (byte)((i >> 24) & 255);
+            NativeMemory.Copy(rp4, (nint)h, hLen);
+            byte[]? nextH;
+            if (algCode == 0) { nextH = Sha512.Hash(roundStr, rLen); }
+            else if (algCode == 1) { nextH = Sha384.Hash(roundStr, rLen); }
+            else if (algCode == 2) { nextH = Sha256.Hash(roundStr, rLen); }
+            else { nextH = Sha1.Hash(roundStr, rLen); }
             if (nextH == null || nextH.Length < hLen) { return null; }
             h = nextH;
         }

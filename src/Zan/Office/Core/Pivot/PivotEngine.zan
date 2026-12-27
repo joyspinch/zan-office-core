@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Zan.Office.Core.Pivot;
 
 namespace Zan.Office.Core;
@@ -277,6 +278,29 @@ public static class PivotEngine {
         return PivotEngine.Scan(srcSheet, pt, block, first, effMaxRow, scanRows, null, out err);
     }
 
+    private static string ReadFieldLabelFast(PivotInput srcSheet, Sheet? memSheet, Row? rowObj,
+                                             RangeRef sr, int r, int field, PivotGroupSpec? group, PivotProjection? batch) {
+        if (field < 0 || field > sr.maxCol - sr.minCol) { return ""; }
+        Cell? cell = null;
+        string text = "";
+        if (batch != null) {
+            cell = batch.Read(field);
+            text = batch.text;
+        } else if (memSheet != null) {
+            if (rowObj != null) {
+                cell = rowObj.GetCell(sr.minCol + field);
+                if (cell != null && cell.kind == CellValueKind.Text && cell.textId >= 0) {
+                    text = memSheet.strings.Get(cell.textId);
+                }
+            }
+        } else {
+            cell = srcSheet.ReadPivotCell(r, sr.minCol + field, out text);
+        }
+        string display = PivotEngine.DisplayValue(cell, text);
+        if (group == null || cell == null) { return display; }
+        return group.Apply(cell, display);
+    }
+
     internal static bool Scan(PivotInput srcSheet, PivotTableDef pt, PivotBlock block, int first,
                               int effMaxRow, List<int>? scanRows, PivotProjection? batch, out string err) {
         err = "";
@@ -286,52 +310,161 @@ public static class PivotEngine {
         string sepKey = "\x1E";
         int rowLoopCount = scanRows != null ? scanRows.Count : (effMaxRow - first + 1);
 
-        for (int rPos = 0; rPos < rowLoopCount; rPos = rPos + 1) {
-            int r = scanRows != null ? scanRows[rPos] : (first + rPos);
-            if (batch != null) { batch.Next(); }
-            if (!PivotEngine.Includes(srcSheet, pt, sr, r, -1, batch)) { continue; }
-
-            List<string> rParts = new List<string>();
-            foreach (int field in pt.rowFields) { rParts.Add(PivotEngine.FieldLabel(srcSheet, pt, sr, r, field, batch)); }
-            string rKey = pt.rowFields.Count > 0 ? PivotEngine.JoinParts(rParts, sepField) : "__ALL_ROWS__";
-            if (!block.seenRowKeys.ContainsKey(rKey)) {
-                if (block.rowKeys.Count >= PivotEngine.MaxUniqueRowKeys) {
-                    err = "透视表行分组数超出上限";
-                    return false;
-                }
-                block.seenRowKeys.Add(rKey, true);
-                block.rowKeys.Add(rKey);
-                block.rowLabels.Add(rParts);
+        bool hasFilters = false;
+        for (int fi = 0; fi < pt.pageFilters.Count; fi = fi + 1) {
+            PivotFilterSpec pf = pt.pageFilters[fi];
+            if (pf != null && pf.fieldIndex >= 0 && pf.fieldIndex < numFields && pf.hiddenItems.Count > 0) {
+                hasFilters = true;
+                break;
             }
-
-            List<string> cParts = new List<string>();
-            foreach (int field in pt.colFields) { cParts.Add(PivotEngine.FieldLabel(srcSheet, pt, sr, r, field, batch)); }
-            string cKey = pt.colFields.Count > 0 ? PivotEngine.JoinParts(cParts, sepField) : "__ALL_COLS__";
-            if (!block.seenColKeys.ContainsKey(cKey)) {
-                if (block.colKeys.Count >= PivotEngine.MaxUniqueColKeys) {
-                    err = "透视表列分组数超出上限";
-                    return false;
+        }
+        if (!hasFilters && pt.slicers != null) {
+            for (int si = 0; si < pt.slicers.Count; si = si + 1) {
+                PivotSlicerSpec sl = pt.slicers[si];
+                if (sl != null && sl.fieldIndex >= 0 && sl.fieldIndex < numFields && sl.selectedItems != null && sl.selectedItems.Count > 0) {
+                    hasFilters = true;
+                    break;
                 }
-                block.seenColKeys.Add(cKey, true);
-                block.colKeys.Add(cKey);
-                block.colLabels.Add(cParts);
             }
+        }
 
-            for (int vi = 0; vi < pt.valueFields.Count; vi = vi + 1) {
-                PivotValueField vf = pt.valueFields[vi];
-                if (vf == null || vf.fieldIndex < 0 || vf.fieldIndex >= numFields) { continue; }
-                string ignored = "";
-                Cell? valCell = batch == null ? srcSheet.ReadPivotCell(r, sr.minCol + vf.fieldIndex, out ignored) : batch.Read(vf.fieldIndex);
-                string cellK = rKey + sepKey + cKey + sepKey + vi.ToString();
-                PivotEngine.GetOrCreateAccum(block.cellMap, cellK).AddValue(valCell);
-                PivotEngine.GetOrCreateAccum(block.rowTotalMap, rKey + sepKey + vi.ToString()).AddValue(valCell);
-                PivotEngine.GetOrCreateAccum(block.colTotalMap, cKey + sepKey + vi.ToString()).AddValue(valCell);
+        int nRowF = pt.rowFields.Count;
+        int nColF = pt.colFields.Count;
+        int nValF = pt.valueFields.Count;
+        int[] rowFieldArr = new int[nRowF];
+        PivotGroupSpec?[] rowGroupArr = new PivotGroupSpec?[nRowF];
+        for (int i = 0; i < nRowF; i = i + 1) {
+            rowFieldArr[i] = pt.rowFields[i];
+            rowGroupArr[i] = pt.FindGroup(rowFieldArr[i]);
+        }
+        int[] colFieldArr = new int[nColF];
+        PivotGroupSpec?[] colGroupArr = new PivotGroupSpec?[nColF];
+        for (int i = 0; i < nColF; i = i + 1) {
+            colFieldArr[i] = pt.colFields[i];
+            colGroupArr[i] = pt.FindGroup(colFieldArr[i]);
+        }
+        int[] valFieldIdx = new int[nValF];
+        string[] viStrs = new string[nValF];
+        PivotAccum?[] grandAccs = new PivotAccum?[nValF];
+        for (int vi = 0; vi < nValF; vi = vi + 1) {
+            PivotValueField vf = pt.valueFields[vi];
+            if (vf == null || vf.fieldIndex < 0 || vf.fieldIndex >= numFields) {
+                valFieldIdx[vi] = 0 - 1;
+                viStrs[vi] = "";
+            } else {
+                valFieldIdx[vi] = vf.fieldIndex;
+                viStrs[vi] = vi.ToString();
                 PivotAccum gAcc;
                 if (!block.grandTotalMap.TryGetValue(vi, out gAcc)) {
                     gAcc = new PivotAccum();
                     block.grandTotalMap.Add(vi, gAcc);
                 }
-                gAcc.AddValue(valCell);
+                grandAccs[vi] = gAcc;
+            }
+        }
+
+        Sheet? memSheet = batch == null ? (srcSheet as Sheet) : null;
+        string[] tmpRowParts = new string[nRowF];
+        string[] tmpColParts = new string[nColF];
+        StringBuilder keySb = new StringBuilder(64);
+        int minCol = sr.minCol;
+
+        for (int rPos = 0; rPos < rowLoopCount; rPos = rPos + 1) {
+            int r = scanRows != null ? scanRows[rPos] : (first + rPos);
+            if (batch != null) { batch.Next(); }
+            if (hasFilters && !PivotEngine.Includes(srcSheet, pt, sr, r, -1, batch)) { continue; }
+            Row? rowObj = memSheet != null ? memSheet.GetRow(r) : null;
+
+            string rKey;
+            if (nRowF == 0) {
+                rKey = "__ALL_ROWS__";
+            } else if (nRowF == 1) {
+                string p0 = PivotEngine.ReadFieldLabelFast(srcSheet, memSheet, rowObj, sr, r, rowFieldArr[0], rowGroupArr[0], batch);
+                tmpRowParts[0] = p0;
+                rKey = p0;
+            } else {
+                keySb.Clear();
+                for (int i = 0; i < nRowF; i = i + 1) {
+                    string p = PivotEngine.ReadFieldLabelFast(srcSheet, memSheet, rowObj, sr, r, rowFieldArr[i], rowGroupArr[i], batch);
+                    tmpRowParts[i] = p;
+                    if (i > 0) { keySb.Append(sepField); }
+                    keySb.Append(p);
+                }
+                rKey = keySb.ToString();
+            }
+            if (!block.seenRowKeys.ContainsKey(rKey)) {
+                if (block.rowKeys.Count >= PivotEngine.MaxUniqueRowKeys) {
+                    err = "透视表行分组数超出上限";
+                    return false;
+                }
+                List<string> rParts = new List<string>(nRowF);
+                for (int i = 0; i < nRowF; i = i + 1) { rParts.Add(tmpRowParts[i]); }
+                block.seenRowKeys.Add(rKey, true);
+                block.rowKeys.Add(rKey);
+                block.rowLabels.Add(rParts);
+            }
+
+            string cKey;
+            if (nColF == 0) {
+                cKey = "__ALL_COLS__";
+            } else if (nColF == 1) {
+                string p0 = PivotEngine.ReadFieldLabelFast(srcSheet, memSheet, rowObj, sr, r, colFieldArr[0], colGroupArr[0], batch);
+                tmpColParts[0] = p0;
+                cKey = p0;
+            } else {
+                keySb.Clear();
+                for (int i = 0; i < nColF; i = i + 1) {
+                    string p = PivotEngine.ReadFieldLabelFast(srcSheet, memSheet, rowObj, sr, r, colFieldArr[i], colGroupArr[i], batch);
+                    tmpColParts[i] = p;
+                    if (i > 0) { keySb.Append(sepField); }
+                    keySb.Append(p);
+                }
+                cKey = keySb.ToString();
+            }
+            if (!block.seenColKeys.ContainsKey(cKey)) {
+                if (block.colKeys.Count >= PivotEngine.MaxUniqueColKeys) {
+                    err = "透视表列分组数超出上限";
+                    return false;
+                }
+                List<string> cParts = new List<string>(nColF);
+                for (int i = 0; i < nColF; i = i + 1) { cParts.Add(tmpColParts[i]); }
+                block.seenColKeys.Add(cKey, true);
+                block.colKeys.Add(cKey);
+                block.colLabels.Add(cParts);
+            }
+
+            for (int vi = 0; vi < nValF; vi = vi + 1) {
+                int fIdx = valFieldIdx[vi];
+                if (fIdx < 0) { continue; }
+                Cell? valCell;
+                if (batch != null) {
+                    valCell = batch.Read(fIdx);
+                } else if (memSheet != null) {
+                    valCell = rowObj != null ? rowObj.GetCell(minCol + fIdx) : null;
+                } else {
+                    string ignored = "";
+                    valCell = srcSheet.ReadPivotCell(r, minCol + fIdx, out ignored);
+                }
+                string viS = viStrs[vi];
+                keySb.Clear();
+                keySb.Append(rKey);
+                keySb.Append(sepKey);
+                keySb.Append(cKey);
+                keySb.Append(sepKey);
+                keySb.Append(viS);
+                PivotEngine.GetOrCreateAccum(block.cellMap, keySb.ToString()).AddValue(valCell);
+                keySb.Clear();
+                keySb.Append(rKey);
+                keySb.Append(sepKey);
+                keySb.Append(viS);
+                PivotEngine.GetOrCreateAccum(block.rowTotalMap, keySb.ToString()).AddValue(valCell);
+                keySb.Clear();
+                keySb.Append(cKey);
+                keySb.Append(sepKey);
+                keySb.Append(viS);
+                PivotEngine.GetOrCreateAccum(block.colTotalMap, keySb.ToString()).AddValue(valCell);
+                PivotAccum? gAcc = grandAccs[vi];
+                if (gAcc != null) { gAcc.AddValue(valCell); }
             }
         }
 
@@ -635,6 +768,8 @@ public static class PivotEngine {
             }
         }
 
+        Dictionary<string, int> fmtStyleCache = new Dictionary<string, int>();
+        Dictionary<string, int> fmtTotalStyleCache = new Dictionary<string, int>();
         for (int i = 0; i < res.cells.Count; i = i + 1) {
             PivotCellOut cell = res.cells[i];
             int rr = anchorR + cell.rowOffset;
@@ -643,21 +778,27 @@ public static class PivotEngine {
             if (cell.isNumber) {
                 targetSheet.SetCellValue(rr, cc, CellValue.Number(cell.numVal));
                 if (cell.numFmt != "") {
-                    CellStyle st = new CellStyle();
-                    st.horizontal = HAlign.Right;
-                    st.numberFormat = cell.numFmt;
-                    if (cell.isTotal) {
-                        st.bold = true;
-                        st.fillColor = new Argb(0xFFF1F5F9);
-                        st.borderTop = BorderStyle.Thin;
-                        st.borderTopColor = new Argb(0xFF94A3B8);
+                    Dictionary<string, int> cache = cell.isTotal ? fmtTotalStyleCache : fmtStyleCache;
+                    int cachedSid = 0;
+                    if (!cache.TryGetValue(cell.numFmt, out cachedSid)) {
+                        CellStyle st = new CellStyle();
+                        st.horizontal = HAlign.Right;
+                        st.numberFormat = cell.numFmt;
+                        if (cell.isTotal) {
+                            st.bold = true;
+                            st.fillColor = new Argb(0xFFF1F5F9);
+                            st.borderTop = BorderStyle.Thin;
+                            st.borderTopColor = new Argb(0xFF94A3B8);
+                        }
+                        cachedSid = wb.styles.Intern(st);
+                        cache.Add(cell.numFmt, cachedSid);
                     }
-                    targetSheet.SetCellStyleCore(rr, cc, wb.styles.Intern(st));
+                    targetSheet.SetCellStyleCore(rr, cc, cachedSid);
                 } else {
                     targetSheet.SetCellStyleCore(rr, cc, cell.isTotal ? totNumSid : numSid);
                 }
             } else {
-                targetSheet.SetCellValue(rr, cc, CellValue.Text(cell.textVal));
+                targetSheet.SetCellText(rr, cc, cell.textVal);
                 if (cell.isHeader) {
                     targetSheet.SetCellStyleCore(rr, cc, hdrSid);
                 } else if (cell.isTotal) {

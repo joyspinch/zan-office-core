@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using Zan.Office.Core;
 
 namespace Zan.Office.Core.Commands;
@@ -9,7 +10,7 @@ namespace Zan.Office.Core.Commands;
 // 跨表引用仅当表前缀匹配目标表名时才平移，无表前缀的引用仅当所在表就是目标表时才平移。
 internal static class StructuralRefShift {
 
-    private class RefWord {
+    private struct RefWord {
         public bool cell;
         public bool colOnly;
         public bool rowOnly;
@@ -55,13 +56,13 @@ internal static class StructuralRefShift {
                 if (i < len && StructuralRefShift.IsWordStart(formulaText[i])) {
                     int ewe = StructuralRefShift.ScanWord(formulaText, i);
                     if (ewe < len && formulaText[ewe] == 33) {
-                        sb.Append(formulaText.Substring(i, ewe - i));
+                        sb.Append(new StringView((nint)formulaText + (nint)i, ewe - i));
                         sb.Append("!");
                         i = StructuralRefShift.ShiftRefTail(formulaText, ewe + 1, sb, false, isRow, isInsert, at, count);
                     } else if (ewe < len && formulaText[ewe] == 58 && ewe + 1 < len && StructuralRefShift.IsWordStart(formulaText[ewe + 1])) {
                         int ewe2 = StructuralRefShift.ScanWord(formulaText, ewe + 1);
                         if (ewe2 < len && formulaText[ewe2] == 33) {
-                            sb.Append(formulaText.Substring(i, ewe2 - i));
+                            sb.Append(new StringView((nint)formulaText + (nint)i, ewe2 - i));
                             sb.Append("!");
                             i = StructuralRefShift.ShiftRefTail(formulaText, ewe2 + 1, sb, false, isRow, isInsert, at, count);
                         }
@@ -73,7 +74,7 @@ internal static class StructuralRefShift {
                 int we = StructuralRefShift.ScanWord(formulaText, i);
                 int nb = we < len ? formulaText[we] : 0 - 1;
                 if (nb == 40 || nb == 91) {
-                    sb.Append(formulaText.Substring(i, we - i));
+                    sb.Append(new StringView((nint)formulaText + (nint)i, we - i));
                     i = we;
                     continue;
                 }
@@ -230,66 +231,59 @@ internal static class StructuralRefShift {
         return it >= lo && it <= hi;
     }
 
-    private static RefWord? ParseRefWord(string w) {
-        if (w == null || w.Length == 0 || w.Length > 12) { return null; }
-        RefWord r = new RefWord();
-        r.cell = false;
-        r.colOnly = false;
-        r.rowOnly = false;
-        r.row = 0 - 1;
-        r.col = 0 - 1;
-        r.rowAbs = false;
-        r.colAbs = false;
-        int i = 0;
-        if (w[0] == 36) { r.colAbs = true; i = 1; }
+    private static bool TryParseRefWord(string text, int start, int end, out RefWord r) {
+        r = new RefWord();
+        int wlen = end - start;
+        if (wlen <= 0 || wlen > 12) { return false; }
+        nint p = (nint)text;
+        int i = start;
+        if (NativeMemory.At<byte>(p, (long)i) == 36) { r.colAbs = true; i = i + 1; }
         int letters = 0;
         long colV = 0;
-        while (i < w.Length && letters < 3) {
-            int c = w[i];
-            int d = 0 - 1;
-            if (c >= 65 && c <= 90) { d = c - 65; }
-            if (c >= 97 && c <= 122) { d = c - 97; }
-            if (d < 0) { break; }
+        while (i < end && letters < 3) {
+            int c = (int)NativeMemory.At<byte>(p, (long)i);
+            int d = (c | 32) - 97;
+            if ((uint)d >= 26u) { break; }
             colV = colV * 26 + d + 1;
             letters = letters + 1;
             i = i + 1;
         }
-        if (i < w.Length && StructuralRefShift.IsLetter(w[i])) { return null; }
+        if (i < end && StructuralRefShift.IsLetter((int)NativeMemory.At<byte>(p, (long)i))) { return false; }
         bool hasCol = letters > 0;
-        if (hasCol && colV > Sheet.MaxCols) { return null; }
+        if (hasCol && colV > Sheet.MaxCols) { return false; }
         bool rowAbs = false;
-        if (i < w.Length && w[i] == 36) { rowAbs = true; i = i + 1; }
+        if (i < end && NativeMemory.At<byte>(p, (long)i) == 36) { rowAbs = true; i = i + 1; }
         int digits = 0;
         long rowV = 0;
-        while (i < w.Length) {
-            int c = w[i];
-            if (c < 48 || c > 57) { return null; }
-            rowV = rowV * 10 + (c - 48);
+        while (i < end) {
+            int d = (int)NativeMemory.At<byte>(p, (long)i) - 48;
+            if ((uint)d >= 10u) { return false; }
+            rowV = rowV * 10 + d;
             digits = digits + 1;
             i = i + 1;
-            if (digits > 8) { return null; }
+            if (digits > 8) { return false; }
         }
-        if (rowAbs && digits == 0) { return null; }
-        if (!hasCol && digits == 0) { return null; }
+        if (rowAbs && digits == 0) { return false; }
+        if (!hasCol && digits == 0) { return false; }
         if (!hasCol) {
-            if (rowV < 1 || rowV > Sheet.MaxRows) { return null; }
+            if (rowV < 1 || rowV > Sheet.MaxRows) { return false; }
             r.rowOnly = true;
             r.rowAbs = rowAbs || r.colAbs;
             r.colAbs = false;
             r.row = (int)rowV - 1;
-            return r;
+            return true;
         }
         if (digits == 0) {
             r.colOnly = true;
             r.col = (int)colV - 1;
-            return r;
+            return true;
         }
-        if (rowV < 1 || rowV > Sheet.MaxRows) { return null; }
+        if (rowV < 1 || rowV > Sheet.MaxRows) { return false; }
         r.cell = true;
         r.rowAbs = rowAbs;
         r.row = (int)rowV - 1;
         r.col = (int)colV - 1;
-        return r;
+        return true;
     }
 
     private static bool ShiftCoord(int pos, int maxLimit, bool isInsert, int at, int count, out int newPos) {
@@ -369,10 +363,9 @@ internal static class StructuralRefShift {
     private static int ShiftWordUnit(string text, int i, int we, StringBuilder sb,
         bool shouldShift, bool isRow, bool isInsert, int at, int count) {
         int len = text.Length;
-        string w = text.Substring(i, we - i);
-        RefWord? rw = StructuralRefShift.ParseRefWord(w);
-        if (rw == null) {
-            sb.Append(w);
+        RefWord rw;
+        if (!StructuralRefShift.TryParseRefWord(text, i, we, out rw)) {
+            sb.Append(new StringView((nint)text + (nint)i, we - i));
             return we;
         }
         if (!rw.colOnly && !rw.rowOnly) {
@@ -382,26 +375,28 @@ internal static class StructuralRefShift {
                     int we2 = StructuralRefShift.ScanWord(text, s2);
                     int nb2 = we2 < len ? text[we2] : 0 - 1;
                     if (nb2 != 40 && nb2 != 33 && nb2 != 91) {
-                        RefWord? rw2 = StructuralRefShift.ParseRefWord(text.Substring(s2, we2 - s2));
-                        if (rw2 != null && rw2.cell) {
-                            if (!shouldShift) {
-                                sb.Append(text.Substring(i, we2 - i));
-                                return we2;
+                        RefWord rw2;
+                        if (StructuralRefShift.TryParseRefWord(text, s2, we2, out rw2)) {
+                            if (rw2.cell) {
+                                if (!shouldShift) {
+                                    sb.Append(new StringView((nint)text + (nint)i, we2 - i));
+                                    return we2;
+                                }
+                                return StructuralRefShift.EmitCellRange(text, i, we2, sb, rw, rw2, isRow, isInsert, at, count);
                             }
-                            return StructuralRefShift.EmitCellRange(text, i, we2, sb, rw, rw2, isRow, isInsert, at, count);
-                        }
-                        if (rw2 != null && rw2.colOnly) {
-                            if (!shouldShift) {
-                                sb.Append(text.Substring(i, we2 - i));
-                                return we2;
+                            if (rw2.colOnly) {
+                                if (!shouldShift) {
+                                    sb.Append(new StringView((nint)text + (nint)i, we2 - i));
+                                    return we2;
+                                }
+                                return StructuralRefShift.EmitMixedRange(text, i, we2, sb, rw, rw2, isRow, isInsert, at, count);
                             }
-                            return StructuralRefShift.EmitMixedRange(text, i, we2, sb, rw, rw2, isRow, isInsert, at, count);
                         }
                     }
                 }
             }
             if (!shouldShift) {
-                sb.Append(w);
+                sb.Append(new StringView((nint)text + (nint)i, we - i));
                 return we;
             }
             int nr = rw.row;
@@ -417,7 +412,7 @@ internal static class StructuralRefShift {
                 return we;
             }
             if (nr == rw.row && nc == rw.col) {
-                sb.Append(w);
+                sb.Append(new StringView((nint)text + (nint)i, we - i));
                 return we;
             }
             StructuralRefShift.EmitCell(sb, rw.colAbs, nc, rw.rowAbs, nr);
@@ -428,31 +423,31 @@ internal static class StructuralRefShift {
                 int we2 = StructuralRefShift.ScanWord(text, we + 1);
                 int nb2 = we2 < len ? text[we2] : 0 - 1;
                 if (nb2 != 40 && nb2 != 33 && nb2 != 91) {
-                    RefWord? rw2 = StructuralRefShift.ParseRefWord(text.Substring(we + 1, we2 - we - 1));
-                    if (rw2 != null && rw2.colOnly) {
+                    RefWord rw2;
+                    if (StructuralRefShift.TryParseRefWord(text, we + 1, we2, out rw2) && rw2.colOnly) {
                         if (!shouldShift || isRow) {
-                            sb.Append(text.Substring(i, we2 - i));
+                            sb.Append(new StringView((nint)text + (nint)i, we2 - i));
                             return we2;
                         }
                         return StructuralRefShift.EmitColPair(text, i, we2, sb, rw, rw2, isInsert, at, count);
                     }
                 }
             }
-            sb.Append(w);
+            sb.Append(new StringView((nint)text + (nint)i, we - i));
             return we;
         }
         if (we < len && text[we] == 58 && we + 1 < len && (StructuralRefShift.IsWordStart(text[we + 1]) || (text[we + 1] >= 48 && text[we + 1] <= 57))) {
             int we2 = StructuralRefShift.ScanWord(text, we + 1);
-            RefWord? rw2 = StructuralRefShift.ParseRefWord(text.Substring(we + 1, we2 - we - 1));
-            if (rw2 != null && rw2.rowOnly) {
+            RefWord rw2;
+            if (StructuralRefShift.TryParseRefWord(text, we + 1, we2, out rw2) && rw2.rowOnly) {
                 if (!shouldShift || !isRow) {
-                    sb.Append(text.Substring(i, we2 - i));
+                    sb.Append(new StringView((nint)text + (nint)i, we2 - i));
                     return we2;
                 }
                 return StructuralRefShift.EmitRowPair(text, i, we2, sb, rw, rw2, isInsert, at, count);
             }
         }
-        sb.Append(w);
+        sb.Append(new StringView((nint)text + (nint)i, we - i));
         return we;
     }
 
@@ -476,7 +471,7 @@ internal static class StructuralRefShift {
             }
             i = i + 1;
         }
-        sb.Append(s.Substring(start, i - start));
+        sb.Append(new StringView((nint)s + (nint)start, i - start));
         return i;
     }
 
@@ -505,21 +500,21 @@ internal static class StructuralRefShift {
         bool secondOk = StructuralRefShift.IsWordStart(c2) || (c2 >= 48 && c2 <= 57);
         if (pure && ne < len && text[ne] == 58 && secondOk) {
             int we2 = StructuralRefShift.ScanWord(text, ne + 1);
-            RefWord? rw2 = StructuralRefShift.ParseRefWord(text.Substring(ne + 1, we2 - ne - 1));
-            if (rw2 != null && rw2.rowOnly) {
+            RefWord rw2;
+            if (StructuralRefShift.TryParseRefWord(text, ne + 1, we2, out rw2) && rw2.rowOnly) {
                 if (!shouldShift || !isRow) {
-                    sb.Append(text.Substring(i, we2 - i));
+                    sb.Append(new StringView((nint)text + (nint)i, we2 - i));
                     return we2;
                 }
-                RefWord? rw1 = StructuralRefShift.ParseRefWord(text.Substring(i, ne - i));
-                if (rw1 == null || !rw1.rowOnly) {
-                    sb.Append(text.Substring(i, we2 - i));
+                RefWord rw1;
+                if (!StructuralRefShift.TryParseRefWord(text, i, ne, out rw1) || !rw1.rowOnly) {
+                    sb.Append(new StringView((nint)text + (nint)i, we2 - i));
                     return we2;
                 }
                 return StructuralRefShift.EmitRowPair(text, i, we2, sb, rw1, rw2, isInsert, at, count);
             }
         }
-        sb.Append(text.Substring(i, ne - i));
+        sb.Append(new StringView((nint)text + (nint)i, ne - i));
         return ne;
     }
 
@@ -552,7 +547,7 @@ internal static class StructuralRefShift {
             return we2;
         }
         if (nrA == ra.row && nrB == rb.row && ncA == ra.col && ncB == rb.col) {
-            sb.Append(text.Substring(i, we2 - i));
+            sb.Append(new StringView((nint)text + (nint)i, we2 - i));
             return we2;
         }
         StructuralRefShift.EmitCell(sb, ra.colAbs, ncA, ra.rowAbs, nrA);
@@ -571,7 +566,7 @@ internal static class StructuralRefShift {
                 return we2;
             }
             if (nrA == ra.row) {
-                sb.Append(text.Substring(i, we2 - i));
+                sb.Append(new StringView((nint)text + (nint)i, we2 - i));
                 return we2;
             }
             StructuralRefShift.EmitCell(sb, ra.colAbs, ra.col, ra.rowAbs, nrA);
@@ -588,7 +583,7 @@ internal static class StructuralRefShift {
             return we2;
         }
         if (ncA == ra.col && ncB == rb.col) {
-            sb.Append(text.Substring(i, we2 - i));
+            sb.Append(new StringView((nint)text + (nint)i, we2 - i));
             return we2;
         }
         StructuralRefShift.EmitCell(sb, ra.colAbs, ncA, ra.rowAbs, ra.row);
@@ -608,7 +603,7 @@ internal static class StructuralRefShift {
             return we2;
         }
         if (na == ra.col && nb == rb.col) {
-            sb.Append(text.Substring(i, we2 - i));
+            sb.Append(new StringView((nint)text + (nint)i, we2 - i));
             return we2;
         }
         StructuralRefShift.EmitColWord(sb, ra.colAbs, na);
@@ -628,7 +623,7 @@ internal static class StructuralRefShift {
             return we2;
         }
         if (na == ra.row && nb == rb.row) {
-            sb.Append(text.Substring(i, we2 - i));
+            sb.Append(new StringView((nint)text + (nint)i, we2 - i));
             return we2;
         }
         if (ra.rowAbs) { sb.Append("$"); }
@@ -651,7 +646,7 @@ internal static class StructuralRefShift {
             }
             j = j + 1;
         }
-        sb.Append(s.Substring(i, j - i));
+        sb.Append(new StringView((nint)s + (nint)i, j - i));
         return j;
     }
 

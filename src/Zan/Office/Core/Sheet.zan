@@ -434,10 +434,12 @@ public class Sheet : PivotInput {
 
     // 有效样式 id（按 ECMA-376 继承链：单元格 -> 行 -> 列 -> 默认 0）。
     public int EffectiveStyleIdAt(int row, int col) {
-        Cell? c = this.GetCell(row, col);
-        if (c != null && c.styleId != 0) { return c.styleId; }
         Row? r = this.GetRow(row);
-        if (r != null && r.styleId != 0) { return r.styleId; }
+        if (r != null) {
+            Cell? c = r.GetCell(col);
+            if (c != null && c.styleId != 0) { return c.styleId; }
+            if (r.styleId != 0) { return r.styleId; }
+        }
         Column? cl = this.GetColumn(col);
         if (cl != null && cl.styleId != 0) { return cl.styleId; }
         return 0;
@@ -488,7 +490,9 @@ public class Sheet : PivotInput {
 
     private void SetCellValueRaw(int row, int col, CellValue v) {
         if (v.kind == CellValueKind.Blank) {
-            Cell? c = this.GetCell(row, col);
+            Row? r = this.GetRow(row);
+            if (r == null) { return; }
+            Cell? c = r.GetCell(col);
             if (c == null) { return; }
             c.kind = CellValueKind.Blank;
             c.number = 0.0;
@@ -496,7 +500,10 @@ public class Sheet : PivotInput {
             c.err = CellError.None;
             c.textId = 0 - 1;
             c.formula = null;
-            this.PruneCell(row, col);
+            if (c.IsEmpty()) {
+                r.RemoveCell(col);
+                this.PruneRowObj(row, r);
+            }
             this.NoteCellEdit(row, col);
             return;
         }
@@ -509,15 +516,26 @@ public class Sheet : PivotInput {
         cell.number = number;
         cell.flag = flag;
         cell.err = err;
-        cell.textId = this.strings.Intern(text);
+        cell.textId = (kind == CellValueKind.Text || kind == CellValueKind.Error) ? this.strings.Intern(text) : (0 - 1);
         this.NoteCellEdit(row, col);
     }
 
     // 设样式 id（0 = 回默认；记录随之可摘）。
     public void SetCellStyleCore(int row, int col, int styleId) {
+        if (styleId == 0) {
+            Row? r = this.GetRow(row);
+            if (r == null) { return; }
+            Cell? c0 = r.GetCell(col);
+            if (c0 == null) { return; }
+            c0.styleId = 0;
+            if (c0.IsEmpty()) {
+                r.RemoveCell(col);
+                this.PruneRowObj(row, r);
+            }
+            return;
+        }
         Cell c = this.EnsureCell(row, col);
         c.styleId = styleId;
-        this.PruneCell(row, col);
     }
 
     // 设公式文本（null = 清除；不动缓存值——重算由上层引擎负责）。
@@ -1076,13 +1094,17 @@ public class Sheet : PivotInput {
         if (c == null) { return; }
         if (!c.IsEmpty()) { return; }
         r.RemoveCell(col);
-        this.PruneRow(row);
+        this.PruneRowObj(row, r);
     }
 
     // 行记录无内容且无行级属性时回收。
     private void PruneRow(int row) {
         Row? r = this.GetRow(row);
         if (r == null) { return; }
+        this.PruneRowObj(row, r);
+    }
+
+    private void PruneRowObj(int row, Row r) {
         if (!r.IsEmpty()) { return; }
         if (r.customHeight || r.hidden || r.styleId != 0) { return; }
         this.rows.Remove(row);

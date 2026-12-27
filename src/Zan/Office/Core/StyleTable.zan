@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 
 namespace Zan.Office.Core;
 
@@ -9,7 +10,6 @@ namespace Zan.Office.Core;
 public class StyleTable {
     private List<CellStyle> styles;
     private Dictionary<string, int> index;
-    private static string Sep = "\x001f";  // 字段分隔：控制字符不会出现在合法字体名/格式串里
 
     public StyleTable() {
         this.styles = new List<CellStyle>();
@@ -31,9 +31,8 @@ public class StyleTable {
     public int Intern(CellStyle s) {
         if (s == null) { return 0; }
         string key = StyleTable.KeyOf(s);
-        if (this.index.ContainsKey(key)) {
-            int existing = 0;
-            this.index.TryGetValue(key, out existing);
+        int existing = 0;
+        if (this.index.TryGetValue(key, out existing)) {
             return existing;
         }
         int id = this.styles.Count;
@@ -56,41 +55,92 @@ public class StyleTable {
         }
     }
 
-    // 全字段规范化键：顺序固定 + \x001f 分隔。加字段必须同步这里（键决定去重正确性）。
+    [AlwaysInline]
+    private static void WriteInt64Ascii(nint dst, int off, long v) {
+        // 11 个 6-bit 可打印 ASCII 字符（0x30..0x6F，不含 \0 与 \x1f），无损编码 64 位整数
+        ulong u = (ulong)v;
+        NativeMemory.At<byte>(dst, (long)off) = (byte)(48 + (int)(u & 63UL));
+        NativeMemory.At<byte>(dst, (long)(off + 1)) = (byte)(48 + (int)((u >> 6) & 63UL));
+        NativeMemory.At<byte>(dst, (long)(off + 2)) = (byte)(48 + (int)((u >> 12) & 63UL));
+        NativeMemory.At<byte>(dst, (long)(off + 3)) = (byte)(48 + (int)((u >> 18) & 63UL));
+        NativeMemory.At<byte>(dst, (long)(off + 4)) = (byte)(48 + (int)((u >> 24) & 63UL));
+        NativeMemory.At<byte>(dst, (long)(off + 5)) = (byte)(48 + (int)((u >> 30) & 63UL));
+        NativeMemory.At<byte>(dst, (long)(off + 6)) = (byte)(48 + (int)((u >> 36) & 63UL));
+        NativeMemory.At<byte>(dst, (long)(off + 7)) = (byte)(48 + (int)((u >> 42) & 63UL));
+        NativeMemory.At<byte>(dst, (long)(off + 8)) = (byte)(48 + (int)((u >> 48) & 63UL));
+        NativeMemory.At<byte>(dst, (long)(off + 9)) = (byte)(48 + (int)((u >> 54) & 63UL));
+        NativeMemory.At<byte>(dst, (long)(off + 10)) = (byte)(48 + (int)((u >> 60) & 15UL));
+    }
+
+    [AlwaysInline]
+    private static void WriteInt32Ascii(nint dst, int off, int v) {
+        // 6 个 6-bit 可打印 ASCII 字符，无损编码 32 位整数
+        uint u = (uint)v;
+        NativeMemory.At<byte>(dst, (long)off) = (byte)(48 + (int)(u & 63u));
+        NativeMemory.At<byte>(dst, (long)(off + 1)) = (byte)(48 + (int)((u >> 6) & 63u));
+        NativeMemory.At<byte>(dst, (long)(off + 2)) = (byte)(48 + (int)((u >> 12) & 63u));
+        NativeMemory.At<byte>(dst, (long)(off + 3)) = (byte)(48 + (int)((u >> 18) & 63u));
+        NativeMemory.At<byte>(dst, (long)(off + 4)) = (byte)(48 + (int)((u >> 24) & 63u));
+        NativeMemory.At<byte>(dst, (long)(off + 5)) = (byte)(48 + (int)((u >> 30) & 3u));
+    }
+
+    // 全字段规范化键：定长标量前缀（单次缓冲编码）+ 3 个可变字符串（\x1f 分隔）。加字段必须同步这里。
     private static string KeyOf(CellStyle s) {
-        string k = "";
-        k = k + (s.fontName == null ? "" : s.fontName) + StyleTable.Sep;
-        k = k + s.fontSize.ToString() + StyleTable.Sep;
-        k = k + (s.bold ? "1" : "0") + StyleTable.Sep;
-        k = k + (s.italic ? "1" : "0") + StyleTable.Sep;
-        k = k + (s.strikeout ? "1" : "0") + StyleTable.Sep;
-        k = k + ((int)s.underline).ToString() + StyleTable.Sep;
-        k = k + s.fontColor.value.ToString() + StyleTable.Sep;
-        k = k + s.fillColor.value.ToString() + StyleTable.Sep;
-        k = k + ((int)s.borderLeft).ToString() + StyleTable.Sep;
-        k = k + ((int)s.borderRight).ToString() + StyleTable.Sep;
-        k = k + ((int)s.borderTop).ToString() + StyleTable.Sep;
-        k = k + ((int)s.borderBottom).ToString() + StyleTable.Sep;
-        k = k + s.borderLeftColor.value.ToString() + StyleTable.Sep;
-        k = k + s.borderRightColor.value.ToString() + StyleTable.Sep;
-        k = k + s.borderTopColor.value.ToString() + StyleTable.Sep;
-        k = k + s.borderBottomColor.value.ToString() + StyleTable.Sep;
-        k = k + ((int)s.horizontal).ToString() + StyleTable.Sep;
-        k = k + ((int)s.vertical).ToString() + StyleTable.Sep;
-        k = k + (s.wrapText ? "1" : "0") + StyleTable.Sep;
-        k = k + (s.shrinkToFit ? "1" : "0") + StyleTable.Sep;
-        k = k + s.textRotation.ToString() + StyleTable.Sep;
-        k = k + s.indent.ToString() + StyleTable.Sep;
-        k = k + (s.numberFormat == null ? "" : s.numberFormat) + StyleTable.Sep;
-        k = k + (s.fillPatternType == null ? "" : s.fillPatternType) + StyleTable.Sep;
-        k = k + s.fillFgColor.value.ToString() + StyleTable.Sep;
-        k = k + (s.fillGradient ? "1" : "0") + StyleTable.Sep;
-        k = k + s.fillGradStart.value.ToString() + StyleTable.Sep;
-        k = k + s.fillGradEnd.value.ToString() + StyleTable.Sep;
+        string fn = s.fontName == null ? "" : s.fontName;
+        string nf = s.numberFormat == null ? "" : s.numberFormat;
+        string fp = s.fillPatternType == null ? "" : s.fillPatternType;
+        // 标量前缀：flags(6) + borders(6) + textRot(6) + 9*argb(54) + 2*double(22) = 94 字节
+        int total = 94 + fn.Length + 1 + nf.Length + 1 + fp.Length;
+        string keyStr = ZanCoreRt.StrAlloc((long)total);
+        nint dp = (nint)keyStr;
+        int flags = (s.bold ? 1 : 0)
+            | (s.italic ? 2 : 0)
+            | (s.strikeout ? 4 : 0)
+            | (s.wrapText ? 8 : 0)
+            | (s.shrinkToFit ? 16 : 0)
+            | (s.fillGradient ? 32 : 0)
+            | (s.locked ? 64 : 0)
+            | (s.hidden ? 128 : 0)
+            | (((int)s.underline & 15) << 8)
+            | (((int)s.horizontal & 15) << 12)
+            | (((int)s.vertical & 15) << 16)
+            | ((s.indent & 63) << 20);
+        int borders = ((int)s.borderLeft & 31)
+            | (((int)s.borderRight & 31) << 5)
+            | (((int)s.borderTop & 31) << 10)
+            | (((int)s.borderBottom & 31) << 15);
+        StyleTable.WriteInt32Ascii(dp, 0, flags);
+        StyleTable.WriteInt32Ascii(dp, 6, borders);
+        StyleTable.WriteInt32Ascii(dp, 12, s.textRotation);
+        StyleTable.WriteInt32Ascii(dp, 18, s.fontColor.value);
+        StyleTable.WriteInt32Ascii(dp, 24, s.fillColor.value);
+        StyleTable.WriteInt32Ascii(dp, 30, s.borderLeftColor.value);
+        StyleTable.WriteInt32Ascii(dp, 36, s.borderRightColor.value);
+        StyleTable.WriteInt32Ascii(dp, 42, s.borderTopColor.value);
+        StyleTable.WriteInt32Ascii(dp, 48, s.borderBottomColor.value);
+        StyleTable.WriteInt32Ascii(dp, 54, s.fillFgColor.value);
+        StyleTable.WriteInt32Ascii(dp, 60, s.fillGradStart.value);
+        StyleTable.WriteInt32Ascii(dp, 66, s.fillGradEnd.value);
+        double fs = s.fontSize == 0.0 ? 0.0 : s.fontSize;
         double ang = s.fillGradAngle == 0.0 ? 0.0 : s.fillGradAngle;
-        k = k + ang.ToString() + StyleTable.Sep;
-        k = k + (s.locked ? "1" : "0") + StyleTable.Sep;
-        k = k + (s.hidden ? "1" : "0");
-        return k;
+        StyleTable.WriteInt64Ascii(dp, 72, BitConverter.DoubleToInt64Bits(fs));
+        StyleTable.WriteInt64Ascii(dp, 83, BitConverter.DoubleToInt64Bits(ang));
+        int pos = 94;
+        if (fn.Length > 0) {
+            NativeMemory.Copy(dp + (nint)pos, (nint)fn, fn.Length);
+            pos = pos + fn.Length;
+        }
+        NativeMemory.At<byte>(dp, (long)pos) = (byte)31;
+        pos = pos + 1;
+        if (nf.Length > 0) {
+            NativeMemory.Copy(dp + (nint)pos, (nint)nf, nf.Length);
+            pos = pos + nf.Length;
+        }
+        NativeMemory.At<byte>(dp, (long)pos) = (byte)31;
+        pos = pos + 1;
+        if (fp.Length > 0) {
+            NativeMemory.Copy(dp + (nint)pos, (nint)fp, fp.Length);
+        }
+        return keyStr;
     }
 }

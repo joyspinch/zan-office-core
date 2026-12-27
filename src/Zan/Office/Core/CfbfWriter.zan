@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Zan.Office.Core;
@@ -76,43 +77,42 @@ internal class CfbfReader {
     static byte[] ReadChain(byte[] data, int sectorSize, int[] fat, int startSec, long limitBytes) {
         if (startSec < 0 || limitBytes <= 0 || data == null || sectorSize <= 0 || fat == null) { return new byte[0]; }
         long cap = limitBytes > (long)data.Length ? (long)data.Length : limitBytes;
-        List<byte[]> chunks = new List<byte[]>();
-        Dictionary<int, bool> seen = new Dictionary<int, bool>();
-        long total = 0;
+        if (cap <= 0) { return new byte[0]; }
+        int capInt = (int)cap;
+        byte[] outb = new byte[capInt];
+        bool[] seen = new bool[fat.Length];
+        nint srcPtr = (nint)data;
+        nint dstPtr = (nint)outb;
+        int pos = 0;
         int sec = startSec;
         int maxSteps = (data.Length / sectorSize) + 2;
         if (fat.Length + 2 < maxSteps) { maxSteps = fat.Length + 2; }
         int steps = 0;
-        while (sec >= 0 && sec < fat.Length && steps < maxSteps) {
-            if (seen.ContainsKey(sec)) { break; }
+        while (sec >= 0 && sec < fat.Length && pos < capInt && steps < maxSteps) {
+            if (seen[sec]) { break; }
             seen[sec] = true;
             long fileOff = ((long)sec + 1L) * (long)sectorSize;
             if (fileOff < 0 || fileOff + (long)sectorSize > (long)data.Length) { break; }
             int take = sectorSize;
-            if (total + (long)take > cap) {
-                take = (int)(cap - total);
+            if (pos + take > capInt) {
+                take = capInt - pos;
             }
             if (take > 0) {
-                byte[] chunk = new byte[take];
-                int fOff = (int)fileOff;
-                for (int i = 0; i < take; i = i + 1) { chunk[i] = data[fOff + i]; }
-                chunks.Add(chunk);
-                total = total + (long)take;
+                NativeMemory.Copy(dstPtr + (nint)pos, srcPtr + (nint)fileOff, take);
+                pos = pos + take;
             }
-            if (total >= cap) { break; }
+            if (pos >= capInt) { break; }
             int next = fat[sec];
             if (next < 0) { break; }
             sec = next;
             steps = steps + 1;
         }
-        byte[] outb = new byte[(int)total];
-        int pos = 0;
-        for (int ci = 0; ci < chunks.Count; ci = ci + 1) {
-            byte[] c = chunks[ci];
-            for (int j = 0; j < c.Length; j = j + 1) {
-                outb[pos] = c[j];
-                pos = pos + 1;
+        if (pos < capInt) {
+            byte[] trimmed = new byte[pos];
+            if (pos > 0) {
+                NativeMemory.Copy((nint)trimmed, dstPtr, pos);
             }
+            return trimmed;
         }
         return outb;
     }
@@ -121,33 +121,37 @@ internal class CfbfReader {
         if (startSec < 0 || sizeBytes <= 0 || miniStream == null || miniSectorSize <= 0 || miniFat == null) { return new byte[0]; }
         long cap = sizeBytes > (long)miniStream.Length ? (long)miniStream.Length : sizeBytes;
         if (cap <= 0) { return new byte[0]; }
-        byte[] outb = new byte[(int)cap];
-        Dictionary<int, bool> seen = new Dictionary<int, bool>();
+        int capInt = (int)cap;
+        byte[] outb = new byte[capInt];
+        bool[] seen = new bool[miniFat.Length];
+        nint srcPtr = (nint)miniStream;
+        nint dstPtr = (nint)outb;
         int pos = 0;
         int sec = startSec;
         int maxSteps = (miniStream.Length / miniSectorSize) + 2;
         if (miniFat.Length + 2 < maxSteps) { maxSteps = miniFat.Length + 2; }
         int steps = 0;
-        while (sec >= 0 && sec < miniFat.Length && pos < outb.Length && steps < maxSteps) {
-            if (seen.ContainsKey(sec)) { break; }
+        while (sec >= 0 && sec < miniFat.Length && pos < capInt && steps < maxSteps) {
+            if (seen[sec]) { break; }
             seen[sec] = true;
             long offL = (long)sec * (long)miniSectorSize;
             if (offL < 0 || offL + (long)miniSectorSize > (long)miniStream.Length) { break; }
-            int off = (int)offL;
             int take = miniSectorSize;
-            if (pos + take > outb.Length) { take = outb.Length - pos; }
-            for (int i = 0; i < take; i = i + 1) {
-                outb[pos + i] = miniStream[off + i];
+            if (pos + take > capInt) { take = capInt - pos; }
+            if (take > 0) {
+                NativeMemory.Copy(dstPtr + (nint)pos, srcPtr + (nint)offL, take);
+                pos = pos + take;
             }
-            pos = pos + take;
             int next = miniFat[sec];
             if (next < 0) { break; }
             sec = next;
             steps = steps + 1;
         }
-        if (pos < outb.Length) {
+        if (pos < capInt) {
             byte[] trimmed = new byte[pos];
-            for (int i = 0; i < pos; i = i + 1) { trimmed[i] = outb[i]; }
+            if (pos > 0) {
+                NativeMemory.Copy((nint)trimmed, dstPtr, pos);
+            }
             return trimmed;
         }
         return outb;
@@ -595,13 +599,12 @@ internal static class CfbfWriter {
         }
 
         // 4d. 常规流扇区
+        nint outPtr = (nint)outb;
         for (int i = 0; i < list.Count; i = i + 1) {
             if (!isMini[i] && list[i].data.Length > 0) {
                 int baseOff = (startSecs[i] + 1) * SectorSize;
                 byte[] d = list[i].data;
-                for (int k = 0; k < d.Length; k = k + 1) {
-                    outb[baseOff + k] = d[k];
-                }
+                NativeMemory.Copy(outPtr + (nint)baseOff, (nint)d, d.Length);
             }
         }
 
@@ -617,8 +620,8 @@ internal static class CfbfWriter {
         CfbfWriter.WriteDirEntry(dir, 0, "Root Entry", 5, 1, -1, -1, rootChild,
             miniStreamStart, (long)miniStreamSize);
         int dirBase = (firstDirSec + 1) * SectorSize;
-        for (int i = 0; i < dir.Length; i = i + 1) {
-            outb[dirBase + i] = dir[i];
+        if (dir.Length > 0) {
+            NativeMemory.Copy(outPtr + (nint)dirBase, (nint)dir, dir.Length);
         }
 
         // 4f. FAT 扇区

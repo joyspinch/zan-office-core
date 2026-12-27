@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 
 namespace Zan.Office.Core;
 
@@ -47,13 +48,15 @@ public struct Argb {
     public static bool TryParse(string text, out Argb outValue) {
         outValue = Argb.None();
         if (text == null) { return false; }
-        int start = 0;
-        if (text.Length > 0 && text[0] == 35) { start = 1; }
-        int len = text.Length - start;
+        int total = text.Length;
+        if (total == 0) { return false; }
+        nint p = (nint)text;
+        int start = NativeMemory.At<byte>(p, 0L) == 35 ? 1 : 0;
+        int len = total - start;
         if (len != 6 && len != 8) { return false; }
         int v = 0;
         for (int i = 0; i < len; i = i + 1) {
-            int d = Argb.HexVal(text[start + i]);
+            int d = Argb.HexVal((int)NativeMemory.At<byte>(p, (long)(start + i)));
             if (d < 0) { return false; }
             v = (v << 4) | d;
         }
@@ -62,68 +65,79 @@ public struct Argb {
         return true;
     }
 
+    [AlwaysInline]
     private static int HexVal(int c) {
-        if (c >= 48 && c <= 57) { return c - 48; }
-        if (c >= 97 && c <= 102) { return c - 87; }
-        if (c >= 65 && c <= 70) { return c - 55; }
+        if ((uint)(c - 48) < 10u) { return c - 48; }
+        int lo = (c | 32) - 97;
+        if ((uint)lo < 6u) { return lo + 10; }
         return 0 - 1;
     }
 
+    [AlwaysInline]
     private static byte NibbleByte(int n) {
         int v = n & 15;
         return (byte)(v < 10 ? (48 + v) : (55 + v));
     }
 
-    private static void WriteByteHex(byte[] buf, int off, int b) {
-        buf[off] = Argb.NibbleByte(b >> 4);
-        buf[off + 1] = Argb.NibbleByte(b);
+    [AlwaysInline]
+    private static void WriteHex4(nint dst, int off, int v) {
+        NativeMemory.At<byte>(dst, (long)off) = Argb.NibbleByte(v >> 12);
+        NativeMemory.At<byte>(dst, (long)(off + 1)) = Argb.NibbleByte(v >> 8);
+        NativeMemory.At<byte>(dst, (long)(off + 2)) = Argb.NibbleByte(v >> 4);
+        NativeMemory.At<byte>(dst, (long)(off + 3)) = Argb.NibbleByte(v);
     }
 
-    // 4 位大写十六进制（供工作表密码散列与 OOXML 十六进制编码统一复用，单次缓冲分配）。
+    [AlwaysInline]
+    private static void WriteHex6(nint dst, int off, int v) {
+        NativeMemory.At<byte>(dst, (long)off) = Argb.NibbleByte(v >> 20);
+        NativeMemory.At<byte>(dst, (long)(off + 1)) = Argb.NibbleByte(v >> 16);
+        NativeMemory.At<byte>(dst, (long)(off + 2)) = Argb.NibbleByte(v >> 12);
+        NativeMemory.At<byte>(dst, (long)(off + 3)) = Argb.NibbleByte(v >> 8);
+        NativeMemory.At<byte>(dst, (long)(off + 4)) = Argb.NibbleByte(v >> 4);
+        NativeMemory.At<byte>(dst, (long)(off + 5)) = Argb.NibbleByte(v);
+    }
+
+    // 4 位大写十六进制（供工作表密码散列与 OOXML 十六进制编码统一复用，单次字符串分配）。
     public static string Hex4(int v) {
-        byte[] buf = new byte[4];
-        buf[0] = Argb.NibbleByte(v >> 12);
-        buf[1] = Argb.NibbleByte(v >> 8);
-        buf[2] = Argb.NibbleByte(v >> 4);
-        buf[3] = Argb.NibbleByte(v);
-        return buf.ToStr(0, 4);
+        string s = ZanCoreRt.StrAlloc(4L);
+        Argb.WriteHex4((nint)s, 0, v);
+        return s;
     }
 
     // 6 位大写 RRGGBB（无 #，供 docx/pptx/xlsx 颜色属性统一复用）。
     public string ToRgbHex6() {
-        byte[] buf = new byte[6];
-        Argb.WriteByteHex(buf, 0, (this.value >> 16) & 255);
-        Argb.WriteByteHex(buf, 2, (this.value >> 8) & 255);
-        Argb.WriteByteHex(buf, 4, this.value & 255);
-        return buf.ToStr(0, 6);
+        string s = ZanCoreRt.StrAlloc(6L);
+        Argb.WriteHex6((nint)s, 0, this.value);
+        return s;
     }
 
     // 8 位大写 AARRGGBB（无 #，供 xlsx 样式表颜色属性统一复用）。
     public string ToArgbHex8() {
-        byte[] buf = new byte[8];
-        Argb.WriteByteHex(buf, 0, (this.value >> 24) & 255);
-        Argb.WriteByteHex(buf, 2, (this.value >> 16) & 255);
-        Argb.WriteByteHex(buf, 4, (this.value >> 8) & 255);
-        Argb.WriteByteHex(buf, 6, this.value & 255);
-        return buf.ToStr(0, 8);
+        string s = ZanCoreRt.StrAlloc(8L);
+        nint dp = (nint)s;
+        int v = this.value;
+        NativeMemory.At<byte>(dp, 0L) = Argb.NibbleByte(v >> 28);
+        NativeMemory.At<byte>(dp, 1L) = Argb.NibbleByte(v >> 24);
+        Argb.WriteHex6(dp, 2, v);
+        return s;
     }
 
     // 序列化为 "#RRGGBB"（alpha=255）或 "#AARRGGBB"（有透明度时）；None 输出 "#00000000"。
     public string ToString() {
-        if (((this.value >> 24) & 255) == 255) {
-            byte[] buf = new byte[7];
-            buf[0] = (byte)35;
-            Argb.WriteByteHex(buf, 1, (this.value >> 16) & 255);
-            Argb.WriteByteHex(buf, 3, (this.value >> 8) & 255);
-            Argb.WriteByteHex(buf, 5, this.value & 255);
-            return buf.ToStr(0, 7);
+        int v = this.value;
+        if (((v >> 24) & 255) == 255) {
+            string s = ZanCoreRt.StrAlloc(7L);
+            nint dp = (nint)s;
+            NativeMemory.At<byte>(dp, 0L) = (byte)35;
+            Argb.WriteHex6(dp, 1, v);
+            return s;
         }
-        byte[] buf8 = new byte[9];
-        buf8[0] = (byte)35;
-        Argb.WriteByteHex(buf8, 1, (this.value >> 24) & 255);
-        Argb.WriteByteHex(buf8, 3, (this.value >> 16) & 255);
-        Argb.WriteByteHex(buf8, 5, (this.value >> 8) & 255);
-        Argb.WriteByteHex(buf8, 7, this.value & 255);
-        return buf8.ToStr(0, 9);
+        string s8 = ZanCoreRt.StrAlloc(9L);
+        nint dp8 = (nint)s8;
+        NativeMemory.At<byte>(dp8, 0L) = (byte)35;
+        NativeMemory.At<byte>(dp8, 1L) = Argb.NibbleByte(v >> 28);
+        NativeMemory.At<byte>(dp8, 2L) = Argb.NibbleByte(v >> 24);
+        Argb.WriteHex6(dp8, 3, v);
+        return s8;
     }
 }
