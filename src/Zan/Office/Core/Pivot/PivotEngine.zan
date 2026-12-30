@@ -232,11 +232,11 @@ public static class PivotEngine {
         return rows;
     }
 
-    internal static string FieldLabel(PivotInput sheet, PivotTableDef pt, RangeRef area, int row, int field) {
+    internal static string FieldLabel(PivotInput? sheet, PivotTableDef pt, RangeRef area, int row, int field) {
         return PivotEngine.FieldLabel(sheet, pt, area, row, field, null);
     }
 
-    internal static string FieldLabel(PivotInput sheet, PivotTableDef pt, RangeRef area, int row, int field, PivotProjection? projection) {
+    internal static string FieldLabel(PivotInput? sheet, PivotTableDef pt, RangeRef area, int row, int field, PivotProjection? projection) {
         if (field < 0 || field > area.maxCol - area.minCol) { return ""; }
         int col = area.minCol + field;
         PivotGroupSpec? group = pt.FindGroup(field);
@@ -247,17 +247,17 @@ public static class PivotEngine {
             return group.Apply(cell, label);
         }
         string text = "";
-        Cell? record = sheet.ReadPivotCell(row, col, out text);
+        Cell? record = sheet!.ReadPivotCell(row, col, out text);
         string display = PivotEngine.DisplayValue(record, text);
         if (group == null || record == null) { return display; }
         return group.Apply(record, display);
     }
 
-    internal static bool Includes(PivotInput sheet, PivotTableDef pt, RangeRef area, int row, int skipSlicer) {
+    internal static bool Includes(PivotInput? sheet, PivotTableDef pt, RangeRef area, int row, int skipSlicer) {
         return PivotEngine.Includes(sheet, pt, area, row, skipSlicer, null);
     }
 
-    internal static bool Includes(PivotInput sheet, PivotTableDef pt, RangeRef area, int row, int skipSlicer, PivotProjection? projection) {
+    internal static bool Includes(PivotInput? sheet, PivotTableDef pt, RangeRef area, int row, int skipSlicer, PivotProjection? projection) {
         int last = area.maxCol - area.minCol;
         foreach (PivotFilterSpec filter in pt.pageFilters) {
             if (filter == null || filter.fieldIndex < 0 || filter.fieldIndex > last || filter.hiddenItems.Count == 0) { continue; }
@@ -273,12 +273,12 @@ public static class PivotEngine {
         return true;
     }
 
-    internal static bool Scan(PivotInput srcSheet, PivotTableDef pt, PivotBlock block, int first,
+    internal static bool Scan(PivotInput? srcSheet, PivotTableDef pt, PivotBlock block, int first,
                               int effMaxRow, List<int>? scanRows, out string err) {
         return PivotEngine.Scan(srcSheet, pt, block, first, effMaxRow, scanRows, null, out err);
     }
 
-    private static string ReadFieldLabelFast(PivotInput srcSheet, Sheet? memSheet, Row? rowObj,
+    private static string ReadFieldLabelFast(PivotInput? srcSheet, Sheet? memSheet, Row? rowObj,
                                              RangeRef sr, int r, int field, PivotGroupSpec? group, PivotProjection? batch) {
         if (field < 0 || field > sr.maxCol - sr.minCol) { return ""; }
         Cell? cell = null;
@@ -294,14 +294,14 @@ public static class PivotEngine {
                 }
             }
         } else {
-            cell = srcSheet.ReadPivotCell(r, sr.minCol + field, out text);
+            cell = srcSheet!.ReadPivotCell(r, sr.minCol + field, out text);
         }
         string display = PivotEngine.DisplayValue(cell, text);
         if (group == null || cell == null) { return display; }
         return group.Apply(cell, display);
     }
 
-    internal static bool Scan(PivotInput srcSheet, PivotTableDef pt, PivotBlock block, int first,
+    internal static bool Scan(PivotInput? srcSheet, PivotTableDef pt, PivotBlock block, int first,
                               int effMaxRow, List<int>? scanRows, PivotProjection? batch, out string err) {
         err = "";
         RangeRef sr = pt.sourceRange.Normalized();
@@ -385,7 +385,7 @@ public static class PivotEngine {
             } else {
                 keySb.Clear();
                 for (int i = 0; i < nRowF; i = i + 1) {
-                    string p = PivotEngine.ReadFieldLabelFast(srcSheet, memSheet, rowObj, sr, r, rowFieldArr[i], rowGroupArr[i], batch);
+                    string p = PivotEngine.ReadFieldLabelFast(srcSheet!, memSheet, rowObj, sr, r, rowFieldArr[i], rowGroupArr[i], batch);
                     tmpRowParts[i] = p;
                     if (i > 0) { keySb.Append(sepField); }
                     keySb.Append(p);
@@ -408,13 +408,13 @@ public static class PivotEngine {
             if (nColF == 0) {
                 cKey = "__ALL_COLS__";
             } else if (nColF == 1) {
-                string p0 = PivotEngine.ReadFieldLabelFast(srcSheet, memSheet, rowObj, sr, r, colFieldArr[0], colGroupArr[0], batch);
+                string p0 = PivotEngine.ReadFieldLabelFast(srcSheet!, memSheet, rowObj, sr, r, colFieldArr[0], colGroupArr[0], batch);
                 tmpColParts[0] = p0;
                 cKey = p0;
             } else {
                 keySb.Clear();
                 for (int i = 0; i < nColF; i = i + 1) {
-                    string p = PivotEngine.ReadFieldLabelFast(srcSheet, memSheet, rowObj, sr, r, colFieldArr[i], colGroupArr[i], batch);
+                    string p = PivotEngine.ReadFieldLabelFast(srcSheet!, memSheet, rowObj, sr, r, colFieldArr[i], colGroupArr[i], batch);
                     tmpColParts[i] = p;
                     if (i > 0) { keySb.Append(sepField); }
                     keySb.Append(p);
@@ -443,7 +443,7 @@ public static class PivotEngine {
                     valCell = rowObj != null ? rowObj.GetCell(minCol + fIdx) : null;
                 } else {
                     string ignored = "";
-                    valCell = srcSheet.ReadPivotCell(r, minCol + fIdx, out ignored);
+                    valCell = srcSheet!.ReadPivotCell(r, minCol + fIdx, out ignored);
                 }
                 string viS = viStrs[vi];
                 keySb.Clear();
@@ -471,14 +471,14 @@ public static class PivotEngine {
         return true;
     }
 
-    internal static PivotGridResult Render(PivotTableDef pt, PivotBlock block, out string err) {
+    internal static PivotGridResult Render(PivotTableDef pt, PivotBlock? block, out string err) {
         err = "";
         PivotGridResult res = new PivotGridResult();
         List<string> headers = pt.fieldNames;
         string sepKey = "\x1E";
         int nVal = pt.valueFields.Count;
         int labelCols = pt.rowFields.Count > 0 ? pt.rowFields.Count : 1;
-        int colGroupCount = pt.colFields.Count > 0 ? block.colKeys.Count : (nVal > 0 ? 1 : 0);
+        int colGroupCount = pt.colFields.Count > 0 ? block!.colKeys.Count : (nVal > 0 ? 1 : 0);
         bool showColTotals = pt.colGrandTotals && pt.colFields.Count > 0 && nVal > 0;
         bool showRowTotals = pt.rowGrandTotals && pt.rowFields.Count > 0 && nVal > 0;
 
@@ -486,10 +486,10 @@ public static class PivotEngine {
         if (pt.colFields.Count > 0) {
             headerRows = nVal > 1 ? (pt.colFields.Count + 1) : pt.colFields.Count;
         }
-        int dataCols = nVal > 0 ? (colGroupCount * nVal + (showColTotals ? nVal : 0)) : (pt.colFields.Count > 0 ? block.colKeys.Count : 0);
+        int dataCols = nVal > 0 ? (colGroupCount * nVal + (showColTotals ? nVal : 0)) : (pt.colFields.Count > 0 ? block!.colKeys.Count : 0);
         int totalCols = labelCols + dataCols;
         if (totalCols < 1) { totalCols = 1; }
-        int totalRows = headerRows + block.rowKeys.Count + (showRowTotals ? 1 : 0);
+        int totalRows = headerRows + block!.rowKeys.Count + (showRowTotals ? 1 : 0);
         if (totalRows > Sheet.MaxRows || totalCols > Sheet.MaxCols || (long)totalRows * (long)totalCols > (long)PivotEngine.MaxOutputCells) {
             err = "透视表输出规模超出上限";
             return res;
@@ -515,9 +515,9 @@ public static class PivotEngine {
 
         // 列表头与值字段表头。
         if (pt.colFields.Count > 0) {
-            for (int ci = 0; ci < block.colKeys.Count; ci = ci + 1) {
+            for (int ci = 0; ci < block!.colKeys.Count; ci = ci + 1) {
                 int baseCol = labelCols + ci * (nVal > 0 ? nVal : 1);
-                List<string> cLbls = block.colLabels[ci];
+                List<string> cLbls = block!.colLabels[ci];
                 for (int lv = 0; lv < pt.colFields.Count; lv = lv + 1) {
                     string lbl = lv < cLbls.Count ? cLbls[lv] : "";
                     res.cells.Add(new PivotCellOut(lv, baseCol, true, false, false, 0.0, lbl, ""));
@@ -553,10 +553,10 @@ public static class PivotEngine {
         }
 
         // 数据行。
-        for (int ri = 0; ri < block.rowKeys.Count; ri = ri + 1) {
+        for (int ri = 0; ri < block!.rowKeys.Count; ri = ri + 1) {
             int outR = headerRows + ri;
-            string rKey = block.rowKeys[ri];
-            List<string> rLbls = block.rowLabels[ri];
+            string rKey = block!.rowKeys[ri];
+            List<string> rLbls = block!.rowLabels[ri];
             if (pt.rowFields.Count > 0) {
                 for (int i = 0; i < pt.rowFields.Count; i = i + 1) {
                     string lbl = i < rLbls.Count ? rLbls[i] : "";
@@ -567,13 +567,13 @@ public static class PivotEngine {
             }
             if (nVal > 0) {
                 for (int ci = 0; ci < colGroupCount; ci = ci + 1) {
-                    string cKey = pt.colFields.Count > 0 ? block.colKeys[ci] : "__ALL_COLS__";
+                    string cKey = pt.colFields.Count > 0 ? block!.colKeys[ci] : "__ALL_COLS__";
                     int baseCol = labelCols + ci * nVal;
                     for (int vi = 0; vi < nVal; vi = vi + 1) {
                         PivotValueField vf = pt.valueFields[vi];
                         if (vf == null) { continue; }
                         PivotAccum acc;
-                        if (block.cellMap.TryGetValue(rKey + sepKey + cKey + sepKey + vi.ToString(), out acc)) {
+                        if (block!.cellMap.TryGetValue(rKey + sepKey + cKey + sepKey + vi.ToString(), out acc)) {
                             double val = 0.0;
                             if (acc.TryResult(vf.agg, out val)) {
                                 string outFmt = vf.numFmt;
@@ -582,11 +582,11 @@ public static class PivotEngine {
                                     PivotAccum? dAcc = null;
                                     PivotAccum dAccFound;
                                     if (vf.showAs == PivotShowAs.PercentOfGrandTotal) {
-                                        if (block.grandTotalMap.TryGetValue(vi, out dAccFound)) { dAcc = dAccFound; }
+                                        if (block!.grandTotalMap.TryGetValue(vi, out dAccFound)) { dAcc = dAccFound; }
                                     } else if (vf.showAs == PivotShowAs.PercentOfRowTotal) {
-                                        if (block.rowTotalMap.TryGetValue(rKey + sepKey + vi.ToString(), out dAccFound)) { dAcc = dAccFound; }
+                                        if (block!.rowTotalMap.TryGetValue(rKey + sepKey + vi.ToString(), out dAccFound)) { dAcc = dAccFound; }
                                     } else if (vf.showAs == PivotShowAs.PercentOfColTotal) {
-                                        if (block.colTotalMap.TryGetValue(cKey + sepKey + vi.ToString(), out dAccFound)) { dAcc = dAccFound; }
+                                        if (block!.colTotalMap.TryGetValue(cKey + sepKey + vi.ToString(), out dAccFound)) { dAcc = dAccFound; }
                                     }
                                     if (dAcc != null && dAcc.TryResult(vf.agg, out denom) && Math.Abs(denom) > 0.0000001) {
                                         val = val / denom;
@@ -606,7 +606,7 @@ public static class PivotEngine {
                         PivotValueField vf = pt.valueFields[vi];
                         if (vf == null) { continue; }
                         PivotAccum acc;
-                        if (block.rowTotalMap.TryGetValue(rKey + sepKey + vi.ToString(), out acc)) {
+                        if (block!.rowTotalMap.TryGetValue(rKey + sepKey + vi.ToString(), out acc)) {
                             double val = 0.0;
                             if (acc.TryResult(vf.agg, out val)) {
                                 string outFmt = vf.numFmt;
@@ -616,7 +616,7 @@ public static class PivotEngine {
                                     } else {
                                         PivotAccum gAcc2;
                                         double gVal = 0.0;
-                                        if (block.grandTotalMap.TryGetValue(vi, out gAcc2) && gAcc2.TryResult(vf.agg, out gVal) && Math.Abs(gVal) > 0.0000001) {
+                                        if (block!.grandTotalMap.TryGetValue(vi, out gAcc2) && gAcc2.TryResult(vf.agg, out gVal) && Math.Abs(gVal) > 0.0000001) {
                                             val = val / gVal;
                                         } else {
                                             val = 0.0;
@@ -634,16 +634,16 @@ public static class PivotEngine {
 
         // 行总计行。
         if (showRowTotals) {
-            int outR = headerRows + block.rowKeys.Count;
+            int outR = headerRows + block!.rowKeys.Count;
             res.cells.Add(new PivotCellOut(outR, 0, false, true, false, 0.0, "总计", ""));
             for (int ci = 0; ci < colGroupCount; ci = ci + 1) {
-                string cKey = pt.colFields.Count > 0 ? block.colKeys[ci] : "__ALL_COLS__";
+                string cKey = pt.colFields.Count > 0 ? block!.colKeys[ci] : "__ALL_COLS__";
                 int baseCol = labelCols + ci * nVal;
                 for (int vi = 0; vi < nVal; vi = vi + 1) {
                     PivotValueField vf = pt.valueFields[vi];
                     if (vf == null) { continue; }
                     PivotAccum acc;
-                    if (block.colTotalMap.TryGetValue(cKey + sepKey + vi.ToString(), out acc)) {
+                    if (block!.colTotalMap.TryGetValue(cKey + sepKey + vi.ToString(), out acc)) {
                         double val = 0.0;
                         if (acc.TryResult(vf.agg, out val)) {
                             string outFmt = vf.numFmt;
@@ -653,7 +653,7 @@ public static class PivotEngine {
                                 } else {
                                     PivotAccum gAcc;
                                     double gVal = 0.0;
-                                    if (block.grandTotalMap.TryGetValue(vi, out gAcc) && gAcc.TryResult(vf.agg, out gVal) && Math.Abs(gVal) > 0.0000001) {
+                                    if (block!.grandTotalMap.TryGetValue(vi, out gAcc) && gAcc.TryResult(vf.agg, out gVal) && Math.Abs(gVal) > 0.0000001) {
                                         val = val / gVal;
                                     } else {
                                         val = 0.0;
@@ -672,7 +672,7 @@ public static class PivotEngine {
                     PivotValueField vf = pt.valueFields[vi];
                     if (vf == null) { continue; }
                     PivotAccum acc;
-                    if (block.grandTotalMap.TryGetValue(vi, out acc)) {
+                    if (block!.grandTotalMap.TryGetValue(vi, out acc)) {
                         double val = 0.0;
                         if (acc.TryResult(vf.agg, out val)) {
                             string outFmt = vf.numFmt;

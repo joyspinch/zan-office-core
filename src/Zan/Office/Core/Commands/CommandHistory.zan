@@ -21,7 +21,7 @@ public class CommandHistory {
     private long nextRev;
     private long baseRev;
     private int limit;
-    private Action fireChanged;
+    private Action? fireChanged;
 
     public CommandHistory() {
         this.undoStack = new List<DocumentCommand>();
@@ -204,6 +204,6 @@ public class CommandHistory {
     }
 
     private void Fire() {
-        if (this.fireChanged != null) { this.fireChanged(); }
+        if (this.fireChanged != null) { this.fireChanged!(); }
     }
 }

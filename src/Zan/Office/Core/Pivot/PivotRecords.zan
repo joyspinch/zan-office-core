@@ -12,7 +12,7 @@ internal class PivotRecords {
     private int end;
     private int position;
     private int row = -1;
-    private List<int> sparse;
+    private List<int>? sparse = new List<int>();
     private bool skipAbsent;
 
     public PivotRecords(PivotInput sheet, PivotTableDef definition) {
@@ -39,7 +39,7 @@ internal class PivotRecords {
 
     // 按物理位置计预算。连续空行或全部被筛掉的批次也会让出宿主线程。
     internal bool Exhausted() {
-        int length = this.sparse == null ? this.end - this.area.minRow : this.sparse.Count;
+        int length = this.sparse == null ? this.end - this.area.minRow : this.sparse!.Count;
         return this.position >= length;
     }
 

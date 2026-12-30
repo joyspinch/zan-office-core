@@ -24,9 +24,9 @@ internal class PivotProjection {
         this.offsets[field] = this.columns.Count;
     }
 
-    internal void CopyRow(PivotInput sheet, int row) {
+    internal void CopyRow(PivotInput? sheet, int row) {
         foreach (int c in this.columns) {
-            CellValue value = sheet.GetCellValue(row, c);
+            CellValue value = sheet!.GetCellValue(row, c);
             this.values.Add(value);
             if (value.text != null) { this.textBytes += value.text.Length; }
         }

@@ -7,9 +7,9 @@ namespace Zan.Office.Core.Pivot;
 // 一个作业只允许一批在途，下一批由工作表所属线程准备。空闲线程不保留上批委托。
 [ThreadSafe]
 internal class PivotBatchWorker {
-    private Semaphore request;
-    private Semaphore waiter;
-    private Action queued;
+    private Semaphore? request;
+    private Semaphore? waiter;
+    private Action? queued;
     private bool stopping;
     private bool running;
     internal int starts;
@@ -38,7 +38,7 @@ internal class PivotBatchWorker {
     internal void Complete() {
         lock (this) {
             this.running = false;
-            if (this.waiter != null) { this.waiter.Release(); }
+            if (this.waiter != null) { this.waiter!.Release(); }
         }
     }
 
@@ -46,7 +46,7 @@ internal class PivotBatchWorker {
         lock (this) {
             if (this.stopping) { return; }
             this.stopping = true;
-            if (this.request != null) { this.request.Release(); }
+            if (this.request != null) { this.request!.Release(); }
         }
     }
 
@@ -58,12 +58,12 @@ internal class PivotBatchWorker {
                 catch (Exception ex) { this.request = null; }
                 if (this.request != null) {
                     if (Thread.Start(this.Run)) { this.starts = this.starts + 1; }
-                    else { this.request.Dispose(); this.request = null; }
+                    else { this.request!.Dispose(); this.request = null; }
                 }
             }
             if (this.request != null && !this.stopping) {
                 this.queued = batch;
-                this.request.Release();
+                this.request!.Release();
                 return;
             }
         }
@@ -74,13 +74,13 @@ internal class PivotBatchWorker {
     private void Run() {
         while (true) {
             // 作业被宿主放弃也能退出。与超时同时入队的批次以锁内的委托为准。
-            this.request.WaitOne(250);
-            Action batch;
+            this.request!.WaitOne(250);
+            Action? batch;
             lock (this) {
                 batch = this.queued;
                 this.queued = null;
                 if (batch == null) {
-                    this.request.Dispose();
+                    this.request!.Dispose();
                     this.request = null;
                     return;
                 }
