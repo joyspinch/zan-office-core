@@ -1,0 +1,83 @@
+using System;
+using System.Text;
+
+namespace Zan.Office.Core;
+
+// 工作表保护配置（ECMA-376 §18.3.1.85 <sheetProtection .../>）。
+// 注意 ECMA-376 默认规则：sheet="1" 开启保护后，selectLockedCells / selectUnlockedCells
+// 缺省为允许（"0" 表示允许，"1" 表示禁止！），其余修改权限缺省为禁止（"0" 表示禁止，"1" 表示允许）。
+public class SheetProtection {
+    public bool enabled;
+    public string passwordHash;        // 16 位经典 Excel XOR hash 十六进制（如 "CE4B"），"" = 无密码
+    public bool selectLockedCells;     // 默认 true（允许选中锁定格）
+    public bool selectUnlockedCells;   // 默认 true（允许选中解锁格）
+    public bool formatCells;           // 默认 false
+    public bool formatColumns;         // 默认 false
+    public bool formatRows;            // 默认 false
+    public bool insertColumns;         // 默认 false
+    public bool insertRows;            // 默认 false
+    public bool deleteColumns;         // 默认 false
+    public bool deleteRows;            // 默认 false
+    public bool sort;                  // 默认 false
+    public bool autoFilter;            // 默认 false
+
+    public SheetProtection() {
+        this.enabled = false;
+        this.passwordHash = "";
+        this.selectLockedCells = true;
+        this.selectUnlockedCells = true;
+        this.formatCells = false;
+        this.formatColumns = false;
+        this.formatRows = false;
+        this.insertColumns = false;
+        this.insertRows = false;
+        this.deleteColumns = false;
+        this.deleteRows = false;
+        this.sort = false;
+        this.autoFilter = false;
+    }
+
+    public SheetProtection Clone() {
+        SheetProtection p = new SheetProtection();
+        p.enabled = this.enabled;
+        p.passwordHash = this.passwordHash != null ? this.passwordHash : "";
+        p.selectLockedCells = this.selectLockedCells;
+        p.selectUnlockedCells = this.selectUnlockedCells;
+        p.formatCells = this.formatCells;
+        p.formatColumns = this.formatColumns;
+        p.formatRows = this.formatRows;
+        p.insertColumns = this.insertColumns;
+        p.insertRows = this.insertRows;
+        p.deleteColumns = this.deleteColumns;
+        p.deleteRows = this.deleteRows;
+        p.sort = this.sort;
+        p.autoFilter = this.autoFilter;
+        return p;
+    }
+
+    // ECMA-376 §18.3.1.85 经典 Excel 16-bit XOR 密码哈希（"" 返回 ""）。
+    public static string ComputeLegacyHash(string password) {
+        if (password == null || password == "") { return ""; }
+        byte[] bytes = Encoding.GetBytes(password);
+        int n = bytes.Length;
+        int hash = 0;
+        for (int i = n - 1; i >= 0; i = i - 1) {
+            int b = (int)bytes[i] & 255;
+            hash = ((hash >> 14) & 1) | ((hash << 1) & 0x7FFF);
+            hash = hash ^ b;
+        }
+        hash = ((hash >> 14) & 1) | ((hash << 1) & 0x7FFF);
+        hash = hash ^ n ^ 0xCE4B;
+        return Argb.Hex4(hash);
+    }
+
+    public void SetPassword(string password) {
+        this.passwordHash = SheetProtection.ComputeLegacyHash(password);
+    }
+
+    public bool VerifyPassword(string password) {
+        if (this.passwordHash == null || this.passwordHash == "") { return true; }
+        string h = SheetProtection.ComputeLegacyHash(password);
+        return h.ToUpper() == this.passwordHash.ToUpper();
+    }
+}

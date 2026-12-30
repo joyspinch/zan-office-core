@@ -1,0 +1,84 @@
+using System.Collections.Generic;
+
+namespace Zan.Office.Core;
+
+// 迷你图组（同组共享样式/类型/颜色）。
+public class SparklineGroup {
+    public int kind;
+    public int seriesColor;
+    public int negativeColor;
+    public int highColor;
+    public int lowColor;
+    public bool showMarkers;
+    public bool showHigh;
+    public bool showLow;
+    public bool showNegative;
+    public bool showAxis;
+    public double lineWeight;
+    public List<SparklineItem> items;
+
+    public SparklineGroup() {
+        this.kind = SparklineKind.Line;
+        this.seriesColor = 0xFF2563EB;
+        this.negativeColor = 0xFFDC2626;
+        this.highColor = 0xFF16A34A;
+        this.lowColor = 0xFFDC2626;
+        this.showMarkers = false;
+        this.showHigh = false;
+        this.showLow = false;
+        this.showNegative = true;
+        this.showAxis = false;
+        this.lineWeight = 1.25;
+        this.items = new List<SparklineItem>();
+    }
+
+    public SparklineGroup Clone() {
+        SparklineGroup g = new SparklineGroup();
+        g.kind = this.kind;
+        g.seriesColor = this.seriesColor;
+        g.negativeColor = this.negativeColor;
+        g.highColor = this.highColor;
+        g.lowColor = this.lowColor;
+        g.showMarkers = this.showMarkers;
+        g.showHigh = this.showHigh;
+        g.showLow = this.showLow;
+        g.showNegative = this.showNegative;
+        g.showAxis = this.showAxis;
+        g.lineWeight = this.lineWeight;
+        for (int i = 0; i < this.items.Count; i = i + 1) {
+            if (this.items[i] != null) { g.items.Add(this.items[i].Clone()); }
+        }
+        return g;
+    }
+
+    // 提取迷你图数据点列表（优先按单行/单列顺序提取数值；空或非数按 0.0 / hasVal 标记）。
+    public static void ExtractValues(Workbook wb, Sheet hostSheet, SparklineItem item,
+        out List<double> vals, out List<bool> valid) {
+        vals = new List<double>();
+        valid = new List<bool>();
+        if (hostSheet == null || item == null) { return; }
+        Sheet src = hostSheet;
+        if (wb != null && item.dataSheetId > 0 && item.dataSheetId != hostSheet.id) {
+            Sheet? other = wb.GetSheet(item.dataSheetId);
+            if (other != null) { src = other; }
+        }
+        RangeRef r = item.dataRange.Normalized();
+        int cnt = 0;
+        for (int rr = r.minRow; rr <= r.maxRow && cnt < 256; rr = rr + 1) {
+            for (int cc = r.minCol; cc <= r.maxCol && cnt < 256; cc = cc + 1) {
+                Cell? cell = src.GetCell(rr, cc);
+                if (cell != null && cell.kind == CellValueKind.Number) {
+                    vals.Add(cell.number);
+                    valid.Add(true);
+                } else if (cell != null && cell.kind == CellValueKind.Bool) {
+                    vals.Add(cell.flag ? 1.0 : 0.0);
+                    valid.Add(true);
+                } else {
+                    vals.Add(0.0);
+                    valid.Add(false);
+                }
+                cnt = cnt + 1;
+            }
+        }
+    }
+}

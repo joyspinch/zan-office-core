@@ -1,0 +1,9 @@
+
+namespace Zan.Office.Core;
+
+// 单元格迷你图种类（MS-XLSX x14:sparklineGroup/@type）。
+public static class SparklineKind {
+    public const int Line = 0;     // line
+    public const int Column = 1;   // column
+    public const int WinLoss = 2;  // stacked（盈亏）
+}

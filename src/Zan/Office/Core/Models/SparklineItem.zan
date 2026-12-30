@@ -1,0 +1,30 @@
+
+namespace Zan.Office.Core;
+
+// 单条迷你图项（对应 <x14:sparkline><xm:f>Sheet1!A2:E2</xm:f><xm:sqref>F2</xm:sqref></x14:sparkline>）。
+public class SparklineItem {
+    public RangeRef dataRange;
+    public int dataSheetId;   // <=0 表示当前所在表
+    public int row;           // 宿主单元格 0 基行
+    public int col;           // 宿主单元格 0 基列
+
+    public SparklineItem() {
+        this.dataRange = RangeRef.Cell(0, 0);
+        this.dataSheetId = 0;
+        this.row = 0;
+        this.col = 0;
+    }
+
+    public SparklineItem(RangeRef dataRange, int row, int col) {
+        this.dataRange = dataRange.Normalized();
+        this.dataSheetId = 0;
+        this.row = row;
+        this.col = col;
+    }
+
+    public SparklineItem Clone() {
+        SparklineItem s = new SparklineItem(this.dataRange, this.row, this.col);
+        s.dataSheetId = this.dataSheetId;
+        return s;
+    }
+}

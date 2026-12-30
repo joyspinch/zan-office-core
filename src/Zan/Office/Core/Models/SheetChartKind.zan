@@ -1,0 +1,13 @@
+
+namespace Zan.Office.Core;
+
+// 嵌入式图表种类。
+public static class SheetChartKind {
+    public const int Bar = 0;          // 柱形图
+    public const int Line = 1;         // 折线图
+    public const int Pie = 2;          // 饼图
+    public const int Scatter = 3;      // 散点图
+    public const int Area = 4;         // 面积图
+    public const int Radar = 5;        // 雷达图
+    public const int Combo = 6;        // 组合图 (柱形+折线)
+}

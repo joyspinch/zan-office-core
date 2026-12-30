@@ -1,0 +1,13 @@
+
+namespace Zan.Office.Core;
+
+// 条件格式比较算子（CellIs）。
+public static class CondOp {
+    public const int GreaterThan = 0;
+    public const int LessThan = 1;
+    public const int Equal = 2;
+    public const int Between = 3;
+    public const int GreaterOrEqual = 4;
+    public const int LessOrEqual = 5;
+    public const int NotEqual = 6;
+}

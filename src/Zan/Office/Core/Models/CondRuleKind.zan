@@ -1,0 +1,14 @@
+
+namespace Zan.Office.Core;
+
+// 条件格式规则种类。
+public static class CondRuleKind {
+    public const int CellIs = 0;          // 单元格值比较（大于/小于/等于/介于等）
+    public const int DataBar = 1;         // 数据条
+    public const int ColorScale = 2;      // 双色/三色色阶
+    public const int TextContains = 3;    // 包含文本
+    public const int Formula = 4;         // 自定义公式表达式（expression）
+    public const int IconSet = 5;         // 图标集（红/黄/绿等分档图标）
+    public const int DuplicateValues = 6; // 重复值高亮
+    public const int UniqueValues = 7;    // 唯一值高亮
+}

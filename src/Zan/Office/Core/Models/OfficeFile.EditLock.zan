@@ -1,8 +1,5 @@
 using System;
 using System.IO;
-using System.Text;
-using System.Threading;
-using Zan.Security.Cryptography;
 namespace Zan.Office.Core;
 
 // 文档编辑期跨进程占锁（类似 Office ~$ 锁文件）：

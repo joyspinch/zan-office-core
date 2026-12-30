@@ -1,0 +1,13 @@
+using System.Collections.Generic;
+
+namespace Zan.Office.Core;
+
+public class SheetChartSeries {
+    public string name;
+    public List<double> values;
+
+    public SheetChartSeries(string name) {
+        this.name = name;
+        this.values = new List<double>();
+    }
+}

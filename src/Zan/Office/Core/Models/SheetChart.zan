@@ -1,0 +1,83 @@
+
+namespace Zan.Office.Core;
+
+// 工作表嵌入式图表（Core 模型，零 Gui 依赖）。
+public class SheetChart {
+    public string title;
+    public int chartKind;
+    public RangeRef dataRange;
+    public int anchorRow;
+    public int anchorCol;
+    public double xPx;
+    public double yPx;
+    public double wPx;
+    public double hPx;
+    // 双轴组合图（最后一系列使用右侧次 Y 轴）与线性趋势线。
+    public bool secondaryAxis;
+    public bool showTrendline;
+    public int trendlineSeries;
+    // 对数轴底数（0 = 线性，2..1000 = 对数）与反转轴标志（orientation="maxMin"）。
+    public double valLogBase;
+    public bool valReversed;
+    public bool catReversed;
+    public double xLogBase;
+    public bool xReversed;
+    // 堆积/百分比分组（"" / "standard" / "stacked" / "percentStacked"）与三维视图参数。
+    public string grouping;
+    public bool is3D;
+    public int rotX;
+    public int rotY;
+    public int firstSliceAngle;
+
+    public SheetChart() {
+        this.title = "图表";
+        this.chartKind = SheetChartKind.Bar;
+        this.dataRange = RangeRef.Rect(0, 0, 3, 1);
+        this.anchorRow = 1;
+        this.anchorCol = 4;
+        this.xPx = 320.0;
+        this.yPx = 36.0;
+        this.wPx = 360.0;
+        this.hPx = 220.0;
+        this.secondaryAxis = false;
+        this.showTrendline = false;
+        this.trendlineSeries = 0;
+        this.valLogBase = 0.0;
+        this.valReversed = false;
+        this.catReversed = false;
+        this.xLogBase = 0.0;
+        this.xReversed = false;
+        this.grouping = "";
+        this.is3D = false;
+        this.rotX = 30;
+        this.rotY = 0;
+        this.firstSliceAngle = 0;
+    }
+
+    public SheetChart Clone() {
+        SheetChart c = new SheetChart();
+        c.title = this.title;
+        c.chartKind = this.chartKind;
+        c.dataRange = this.dataRange;
+        c.anchorRow = this.anchorRow;
+        c.anchorCol = this.anchorCol;
+        c.xPx = this.xPx;
+        c.yPx = this.yPx;
+        c.wPx = this.wPx;
+        c.hPx = this.hPx;
+        c.secondaryAxis = this.secondaryAxis;
+        c.showTrendline = this.showTrendline;
+        c.trendlineSeries = this.trendlineSeries;
+        c.valLogBase = this.valLogBase;
+        c.valReversed = this.valReversed;
+        c.catReversed = this.catReversed;
+        c.xLogBase = this.xLogBase;
+        c.xReversed = this.xReversed;
+        c.grouping = this.grouping;
+        c.is3D = this.is3D;
+        c.rotX = this.rotX;
+        c.rotY = this.rotY;
+        c.firstSliceAngle = this.firstSliceAngle;
+        return c;
+    }
+}

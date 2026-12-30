@@ -1,0 +1,44 @@
+
+namespace Zan.Office.Core;
+
+// 单元格/区域超链接（ECMA-376 <hyperlinks><hyperlink .../></hyperlinks>）。
+public class SheetHyperlink {
+    public RangeRef range;
+    public string target;     // 外部 URL（经 rels r:id 解析）或 mailto:
+    public string location;   // 内部工作簿位置（如 Sheet2!A1）
+    public string tooltip;
+    public string display;
+
+    public SheetHyperlink() {
+        this.range = RangeRef.Cell(0, 0);
+        this.target = "";
+        this.location = "";
+        this.tooltip = "";
+        this.display = "";
+    }
+
+    public SheetHyperlink(RangeRef range, string target, string location, string tooltip, string display) {
+        this.range = range.Normalized();
+        this.target = target != null ? target : "";
+        this.location = location != null ? location : "";
+        this.tooltip = tooltip != null ? tooltip : "";
+        this.display = display != null ? display : "";
+    }
+
+    public bool Contains(int row, int col) {
+        return this.range.Contains(row, col);
+    }
+
+    public bool IsExternal() {
+        return this.target != null && this.target.Length > 0;
+    }
+
+    public string EffectiveDest() {
+        if (this.target != null && this.target.Length > 0) { return this.target; }
+        return this.location != null ? this.location : "";
+    }
+
+    public SheetHyperlink Clone() {
+        return new SheetHyperlink(this.range, this.target, this.location, this.tooltip, this.display);
+    }
+}

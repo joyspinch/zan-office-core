@@ -1,0 +1,29 @@
+
+namespace Zan.Office.Core;
+
+// 结构化表格样式配置（ECMA-376 <tableStyleInfo>）。
+public class TableStyleInfo {
+    public string name;
+    public bool showFirstColumn;
+    public bool showLastColumn;
+    public bool showRowStripes;
+    public bool showColumnStripes;
+
+    public TableStyleInfo() {
+        this.name = "TableStyleMedium9";
+        this.showFirstColumn = false;
+        this.showLastColumn = false;
+        this.showRowStripes = true;
+        this.showColumnStripes = false;
+    }
+
+    public TableStyleInfo Clone() {
+        TableStyleInfo s = new TableStyleInfo();
+        s.name = this.name;
+        s.showFirstColumn = this.showFirstColumn;
+        s.showLastColumn = this.showLastColumn;
+        s.showRowStripes = this.showRowStripes;
+        s.showColumnStripes = this.showColumnStripes;
+        return s;
+    }
+}

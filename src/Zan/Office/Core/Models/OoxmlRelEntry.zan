@@ -1,7 +1,3 @@
-using System;
-using System.Text;
-using Zan.IO.Compression;
-using Zan.Xml;
 namespace Zan.Office.Core;
 
 // OOXML 包关系条目（rels 解析产物；xlsx/docx/pptx 三格式通用）。

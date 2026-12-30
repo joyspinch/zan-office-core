@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Office.Core;
+
+// 数据验证规则（Core 模型，零 Gui 依赖）。
+public class DataValidationRule {
+    public RangeRef range;
+    public List<RangeRef> extraRanges;
+    public int kind;
+    public int op;
+    public string formula1;
+    public string formula2;
+    public bool showDropDown;
+    public bool allowBlank;
+    public string promptTitle;
+    public string prompt;
+    public string errorTitle;
+    public string errorMsg;
+
+    public DataValidationRule() {
+        this.range = RangeRef.Cell(0, 0);
+        this.extraRanges = new List<RangeRef>();
+        this.kind = ValidationKind.List;
+        this.op = CondOp.Between;
+        this.formula1 = "";
+        this.formula2 = "";
+        this.showDropDown = true;
+        this.allowBlank = true;
+        this.promptTitle = "";
+        this.prompt = "";
+        this.errorTitle = "输入无效";
+        this.errorMsg = "输入值不符合该单元格的数据验证规则。";
+    }
+
+    public DataValidationRule Clone() {
+        DataValidationRule d = new DataValidationRule();
+        d.range = this.range;
+        for (int i = 0; i < this.extraRanges.Count; i = i + 1) {
+            d.extraRanges.Add(this.extraRanges[i]);
+        }
+        d.kind = this.kind;
+        d.op = this.op;
+        d.formula1 = this.formula1;
+        d.formula2 = this.formula2;
+        d.showDropDown = this.showDropDown;
+        d.allowBlank = this.allowBlank;
+        d.promptTitle = this.promptTitle;
+        d.prompt = this.prompt;
+        d.errorTitle = this.errorTitle;
+        d.errorMsg = this.errorMsg;
+        return d;
+    }
+
+    public bool Contains(int row, int col) {
+        if (this.range.Contains(row, col)) { return true; }
+        for (int i = 0; i < this.extraRanges.Count; i = i + 1) {
+            if (this.extraRanges[i].Contains(row, col)) { return true; }
+        }
+        return false;
+    }
+
+    public string SqrefText() {
+        string s = A1.RangeName(this.range);
+        for (int i = 0; i < this.extraRanges.Count; i = i + 1) {
+            s = s + " " + A1.RangeName(this.extraRanges[i]);
+        }
+        return s;
+    }
+
+    // 解析下拉列表项：支持 "A,B,C" / "\"A,B,C\"" 以及 "=E1:E5" / "$E$1:$E$5" 区域引用。
+    public List<string> ResolveOptions(Sheet sheet) {
+        List<string> opts = new List<string>();
+        if (this.kind != ValidationKind.List || this.formula1 == null) { return opts; }
+        string f = this.formula1.Trim();
+        if (f.Length == 0) { return opts; }
+        if (f.StartsWith("\"") && f.EndsWith("\"") && f.Length >= 2) {
+            f = f.Substring(1, f.Length - 2);
+        } else {
+            // 尝试作为区域引用解析（支持带 = 前缀或 $ 符号）。
+            string refStr = f;
+            if (refStr.StartsWith("=")) { refStr = refStr.Substring(1).Trim(); }
+            int bang = refStr.IndexOf("!");
+            if (bang >= 0) { refStr = refStr.Substring(bang + 1); }
+            refStr = refStr.Replace("$", "");
+            RangeRef rr = RangeRef.Cell(0, 0);
+            if (sheet != null && DataValidationRule.TryParseA1Range(refStr, out rr)) {
+                RangeRef n = rr.Normalized();
+                for (int r = n.minRow; r <= n.maxRow && r < n.minRow + 200; r = r + 1) {
+                    for (int c = n.minCol; c <= n.maxCol && c < n.minCol + 20; c = c + 1) {
+                        Cell? cell = sheet.GetCell(r, c);
+                        if (cell == null || cell.kind == CellValueKind.Blank) { continue; }
+                        string txt = "";
+                        if (cell.kind == CellValueKind.Text) { txt = sheet.GetText(r, c); }
+                        else if (cell.kind == CellValueKind.Number) { txt = cell.number.ToString(); }
+                        else if (cell.kind == CellValueKind.Bool) { txt = cell.flag ? "TRUE" : "FALSE"; }
+                        if (txt != "") { opts.Add(txt); }
+                    }
+                }
+                if (opts.Count > 0) { return opts; }
+            }
+        }
+        // 按英文或中文逗号拆分。
+        string normalized = f.Replace("，", ",");
+        List<string> parts = normalized.Split(",");
+        for (int i = 0; i < parts.Count; i = i + 1) {
+            string p = parts[i].Trim();
+            if (p.Length > 0) { opts.Add(p); }
+        }
+        return opts;
+    }
+
+    public static bool TryParseA1Range(string text, out RangeRef range) {
+        range = RangeRef.Cell(0, 0);
+        if (text == null || text == "") { return false; }
+        int colon = text.IndexOf(":");
+        if (colon < 0) {
+            int r = 0 - 1;
+            int c = 0 - 1;
+            if (A1.TryParseCell(text, out r, out c)) {
+                range = RangeRef.Cell(r, c);
+                return true;
+            }
+            return false;
+        }
+        int r0 = 0 - 1;
+        int c0 = 0 - 1;
+        int r1 = 0 - 1;
+        int c1 = 0 - 1;
+        bool okA = A1.TryParseCell(text.Substring(0, colon), out r0, out c0);
+        bool okB = A1.TryParseCell(text.Substring(colon + 1), out r1, out c1);
+        if (okA && okB) {
+            range = RangeRef.Rect(r0, c0, r1, c1);
+            return true;
+        }
+        return false;
+    }
+
+    // 校验用户输入（空串受 allowBlank 控制；公式暂放行）。
+    public bool ValidateInput(Sheet sheet, string rawText, out string msg) {
+        msg = "";
+        string t = rawText == null ? "" : rawText;
+        if (t == "") {
+            if (this.allowBlank) { return true; }
+            msg = this.errorMsg != null && this.errorMsg != "" ? this.errorMsg : "此单元格不允许为空";
+            return false;
+        }
+        if (t.StartsWith("=")) { return true; }
+
+        if (this.kind == ValidationKind.List) {
+            List<string> opts = this.ResolveOptions(sheet);
+            if (opts.Count == 0) { return true; }
+            for (int i = 0; i < opts.Count; i = i + 1) {
+                if (opts[i] == t) { return true; }
+            }
+            msg = "输入值必须是下拉列表中的有效选项";
+            return false;
+        }
+
+        if (this.kind == ValidationKind.TextLength) {
+            double len = (double)t.Length;
+            if (this.CheckNumericOp(len)) { return true; }
+            msg = "文本长度不符合数据验证要求";
+            return false;
+        }
+
+        double val = 0.0;
+        if (!CondFormatRule.TryParseDouble(t, out val)) {
+            msg = "请输入有效数字";
+            return false;
+        }
+        if (this.kind == ValidationKind.WholeNumber) {
+            if (Math.Abs(val - Math.Round(val)) > 0.0000001) {
+                msg = "请输入整数";
+                return false;
+            }
+        }
+        if (!this.CheckNumericOp(val)) {
+            msg = this.errorMsg != null && this.errorMsg != "" ? this.errorMsg : "数值超出允许范围";
+            return false;
+        }
+        return true;
+    }
+
+    bool CheckNumericOp(double v) {
+        double v1 = 0.0;
+        if (!CondFormatRule.TryParseDouble(this.formula1, out v1)) { return true; }
+        if (this.op == CondOp.Equal) { return Math.Abs(v - v1) < 0.0000001; }
+        if (this.op == CondOp.GreaterThan) { return v > v1; }
+        if (this.op == CondOp.LessThan) { return v < v1; }
+        if (this.op == CondOp.GreaterOrEqual) { return v >= v1; }
+        if (this.op == CondOp.LessOrEqual) { return v <= v1; }
+        if (this.op == CondOp.NotEqual) { return Math.Abs(v - v1) >= 0.0000001; }
+        if (this.op == CondOp.Between) {
+            double v2 = 0.0;
+            if (!CondFormatRule.TryParseDouble(this.formula2, out v2)) { return v >= v1; }
+            double lo = v1 < v2 ? v1 : v2;
+            double hi = v1 > v2 ? v1 : v2;
+            return v >= lo && v <= hi;
+        }
+        return true;
+    }
+}

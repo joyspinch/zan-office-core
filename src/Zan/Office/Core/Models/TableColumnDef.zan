@@ -1,0 +1,27 @@
+
+namespace Zan.Office.Core;
+
+// 结构化表格列定义（ECMA-376 <tableColumn>）。
+public class TableColumnDef {
+    public int id;
+    public string name;
+    public string totalsRowFunction;
+    public string totalsRowFormula;
+    public string totalsRowLabel;
+
+    public TableColumnDef(int id, string name) {
+        this.id = id;
+        this.name = name != null ? name : "";
+        this.totalsRowFunction = "none";
+        this.totalsRowFormula = "";
+        this.totalsRowLabel = "";
+    }
+
+    public TableColumnDef Clone() {
+        TableColumnDef c = new TableColumnDef(this.id, this.name);
+        c.totalsRowFunction = this.totalsRowFunction;
+        c.totalsRowFormula = this.totalsRowFormula;
+        c.totalsRowLabel = this.totalsRowLabel;
+        return c;
+    }
+}

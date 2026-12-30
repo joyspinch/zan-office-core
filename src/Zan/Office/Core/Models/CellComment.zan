@@ -1,0 +1,27 @@
+
+namespace Zan.Office.Core;
+
+public class CellComment {
+    public int row;
+    public int col;
+    public string author;
+    public string text;
+
+    public CellComment() {
+        this.row = 0;
+        this.col = 0;
+        this.author = "";
+        this.text = "";
+    }
+
+    public CellComment(int row, int col, string author, string text) {
+        this.row = row;
+        this.col = col;
+        this.author = author != null ? author : "";
+        this.text = text != null ? text : "";
+    }
+
+    public CellComment Clone() {
+        return new CellComment(this.row, this.col, this.author, this.text);
+    }
+}

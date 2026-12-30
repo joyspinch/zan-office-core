@@ -1,0 +1,4 @@
+namespace Zan.Office.Core;
+
+// 写入并关闭指定暂存文件。生成失败时抛出异常，发布器负责清理暂存文件。
+public delegate void OfficeStageWriter(string tempPath);

@@ -1,0 +1,10 @@
+
+namespace Zan.Office.Core;
+
+// 数据验证种类。
+public static class ValidationKind {
+    public const int List = 0;         // 下拉序列
+    public const int WholeNumber = 1;  // 整数
+    public const int Decimal = 2;      // 小数
+    public const int TextLength = 3;   // 文本长度
+}

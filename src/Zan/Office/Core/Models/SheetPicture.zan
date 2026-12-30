@@ -1,0 +1,60 @@
+
+namespace Zan.Office.Core;
+
+// 工作表嵌入式图片（Core 模型，零 Gui 依赖）。
+public class SheetPicture {
+    public int anchorCol;
+    public int anchorRow;
+    public long colOffEmu;
+    public long rowOffEmu;
+    public int toCol;
+    public int toRow;
+    public long toColOffEmu;
+    public long toRowOffEmu;
+    public double wPx;
+    public double hPx;
+    public string imageExt;
+    public byte[]? data;
+    public string name;
+
+    public SheetPicture() {
+        this.anchorCol = 0;
+        this.anchorRow = 0;
+        this.colOffEmu = 0;
+        this.rowOffEmu = 0;
+        this.toCol = 0;
+        this.toRow = 0;
+        this.toColOffEmu = 0;
+        this.toRowOffEmu = 0;
+        this.wPx = 0.0;
+        this.hPx = 0.0;
+        this.imageExt = "";
+        this.data = null;
+        this.name = "";
+    }
+
+    public SheetPicture Clone() {
+        SheetPicture p = new SheetPicture();
+        p.anchorCol = this.anchorCol;
+        p.anchorRow = this.anchorRow;
+        p.colOffEmu = this.colOffEmu;
+        p.rowOffEmu = this.rowOffEmu;
+        p.toCol = this.toCol;
+        p.toRow = this.toRow;
+        p.toColOffEmu = this.toColOffEmu;
+        p.toRowOffEmu = this.toRowOffEmu;
+        p.wPx = this.wPx;
+        p.hPx = this.hPx;
+        p.imageExt = this.imageExt;
+        byte[]? srcData = this.data;
+        if (srcData != null) {
+            byte[] copy = new byte[srcData.Length];
+            for (int i = 0; i < srcData.Length; i = i + 1) {
+                copy[i] = srcData[i];
+            }
+            p.data = copy;
+        }
+        p.name = this.name;
+        return p;
+    }
+}

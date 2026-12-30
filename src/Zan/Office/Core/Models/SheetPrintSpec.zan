@@ -1,0 +1,24 @@
+using System.Collections.Generic;
+
+namespace Zan.Office.Core;
+
+// 工作表打印区域与打印标题解析结果（ECMA-376 _xlnm.Print_Area / _xlnm.Print_Titles）。
+public class SheetPrintSpec {
+    public List<RangeRef> areas;
+    public bool hasRepeatRows;
+    public int repeatRowStart;
+    public int repeatRowEnd;
+    public bool hasRepeatCols;
+    public int repeatColStart;
+    public int repeatColEnd;
+
+    public SheetPrintSpec() {
+        this.areas = new List<RangeRef>();
+        this.hasRepeatRows = false;
+        this.repeatRowStart = 0 - 1;
+        this.repeatRowEnd = 0 - 1;
+        this.hasRepeatCols = false;
+        this.repeatColStart = 0 - 1;
+        this.repeatColEnd = 0 - 1;
+    }
+}

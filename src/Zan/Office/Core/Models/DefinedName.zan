@@ -1,0 +1,35 @@
+
+namespace Zan.Office.Core;
+
+// 工作簿定义名称（ECMA-376 <definedNames><definedName ...>refersTo</definedName></definedNames>）。
+// scopeSheetId: -1 = 工作簿全局作用域；>0 = 限定于指定 Sheet.id（写回时换算为 0 基 tab 下标）。
+public class DefinedName {
+    public string name;
+    public string refersTo;
+    public int scopeSheetId;
+    public string comment;
+    public bool hidden;
+
+    public DefinedName() {
+        this.name = "";
+        this.refersTo = "";
+        this.scopeSheetId = 0 - 1;
+        this.comment = "";
+        this.hidden = false;
+    }
+
+    public DefinedName(string name, string refersTo, int scopeSheetId) {
+        this.name = name != null ? name : "";
+        this.refersTo = refersTo != null ? refersTo : "";
+        this.scopeSheetId = scopeSheetId;
+        this.comment = "";
+        this.hidden = false;
+    }
+
+    public DefinedName Clone() {
+        DefinedName d = new DefinedName(this.name, this.refersTo, this.scopeSheetId);
+        d.comment = this.comment != null ? this.comment : "";
+        d.hidden = this.hidden;
+        return d;
+    }
+}
