@@ -12,7 +12,7 @@ internal class PivotRecords {
     private int end;
     private int position;
     private int row = -1;
-    private List<int>? sparse = new List<int>();
+    private List<int>? sparse = null;
     private bool skipAbsent;
 
     public PivotRecords(PivotInput sheet, PivotTableDef definition) {
