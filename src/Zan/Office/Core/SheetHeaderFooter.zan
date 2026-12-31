@@ -72,7 +72,7 @@ public static class SheetHeaderFooter {
                 while (i < len && (int)raw[i] != 38) {
                     i = i + 1;
                 }
-                cur.Append(raw.Substring(start, i - start));
+                cur.Append(new StringView((nint)raw + (nint)start, i - start));
                 continue;
             }
             if (i + 1 >= len) {

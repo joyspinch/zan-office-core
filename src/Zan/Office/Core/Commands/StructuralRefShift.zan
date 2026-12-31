@@ -659,7 +659,7 @@ internal static class StructuralRefShift {
             int c = s[j];
             if (c == 39) {
                 if (j > segStart) {
-                    nameSb.Append(s.Substring(segStart, j - segStart));
+                    nameSb.Append(new StringView((nint)s + (nint)segStart, j - segStart));
                 }
                 if (j + 1 < n && s[j + 1] == 39) {
                     nameSb.Append("'");
@@ -672,7 +672,7 @@ internal static class StructuralRefShift {
             }
             j = j + 1;
         }
-        sb.Append(s.Substring(i, j - i));
+        sb.Append(new StringView((nint)s + (nint)i, j - i));
         if (j < n && s[j] == 33) {
             sb.Append("!");
             string qName = nameSb.ToString();

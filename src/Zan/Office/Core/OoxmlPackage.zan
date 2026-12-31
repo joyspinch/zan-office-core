@@ -461,6 +461,24 @@ public class OoxmlPackage {
         return list;
     }
 
+    public static string FindTargetByType(XmlDocument? relsDoc, string typeTail) {
+        if (relsDoc == null) { return ""; }
+        XmlNode? root = relsDoc.RootElement();
+        if (root == null) { return ""; }
+        List<XmlNode> items = root.ElementChildren();
+        for (int i = 0; i < items.Count; i = i + 1) {
+            XmlNode n = items[i];
+            if (n == null || n.name == null) { continue; }
+            if (OoxmlPackage.LocalName(n.name) != "Relationship") { continue; }
+            string mode = n.AttrOr("TargetMode", "");
+            if (mode == "External" || mode == "external") { continue; }
+            if (OoxmlPackage.TypeTail(n.AttrOr("Type", "")) != typeTail) { continue; }
+            string resolved = OoxmlPackage.ResolveTarget("", n.AttrOr("Target", ""));
+            if (resolved.Length > 0) { return resolved; }
+        }
+        return "";
+    }
+
     public static int MaxRelNumber(List<OoxmlRelEntry>? rels) {
         if (rels == null) { return 0; }
         int max = 0;
