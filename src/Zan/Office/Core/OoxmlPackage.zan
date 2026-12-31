@@ -480,7 +480,7 @@ public class OoxmlPackage {
         int v = 0;
         for (int i = 3; i < len; i = i + 1) {
             int d = (int)NativeMemory.At<byte>(p, (long)i) - 48;
-            if ((uint)d >= 10u) { return -1; }
+            if (d < 0 || d >= 10) { return -1; }
             v = v * 10 + d;
             if (v > 1000000) { return -1; }
         }

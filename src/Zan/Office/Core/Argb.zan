@@ -14,7 +14,9 @@ public struct Argb {
     public static Argb None() { return new Argb(0); }
 
     public static Argb FromArgb(int a, int r, int g, int b) {
-        return new Argb(((a << 24) | (r << 16) | (g << 8) | b));
+        unchecked {
+            return new Argb(((a << 24) | (r << 16) | (g << 8) | b));
+        }
     }
 
     public static Argb FromRgb(int r, int g, int b) {
@@ -53,23 +55,23 @@ public struct Argb {
         int start = NativeMemory.At<byte>(p, 0L) == 35 ? 1 : 0;
         int len = total - start;
         if (len != 6 && len != 8) { return false; }
-        int v = 0;
+        uint v = 0u;
         for (int i = 0; i < len; i = i + 1) {
             int d = Argb.HexVal((int)NativeMemory.At<byte>(p, (long)(start + i)));
             if (d < 0) { return false; }
-            v = (v << 4) | d;
+            v = (v << 4) | (uint)d;
         }
-        if (len == 6) { v = (v | 0xFF000000); }
-        outValue = new Argb(v);
+        if (len == 6) { v = v | 0xFF000000u; }
+        unchecked { outValue = new Argb((int)v); }
         return true;
     }
 
     [AlwaysInline]
     private static int HexVal(int c) {
-        if ((uint)(c - 48) < 10u) { return c - 48; }
+        if (c >= 48 && c <= 57) { return c - 48; }
         int lo = (c | 32) - 97;
-        if ((uint)lo < 6u) { return lo + 10; }
-        return 0 - 1;
+        if (lo >= 0 && lo < 6) { return lo + 10; }
+        return -1;
     }
 
     [AlwaysInline]

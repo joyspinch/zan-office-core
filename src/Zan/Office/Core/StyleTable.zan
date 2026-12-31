@@ -57,7 +57,8 @@ public class StyleTable {
     [AlwaysInline]
     private static void WriteInt64Ascii(nint dst, int off, long v) {
         // 11 个 6-bit 可打印 ASCII 字符（0x30..0x6F，不含 \0 与 \x1f），无损编码 64 位整数
-        ulong u = (ulong)v;
+        ulong u = 0UL;
+        unchecked { u = (ulong)v; }
         NativeMemory.At<byte>(dst, (long)off) = (byte)(48 + (int)(u & 63UL));
         NativeMemory.At<byte>(dst, (long)(off + 1)) = (byte)(48 + (int)((u >> 6) & 63UL));
         NativeMemory.At<byte>(dst, (long)(off + 2)) = (byte)(48 + (int)((u >> 12) & 63UL));
@@ -74,7 +75,8 @@ public class StyleTable {
     [AlwaysInline]
     private static void WriteInt32Ascii(nint dst, int off, int v) {
         // 6 个 6-bit 可打印 ASCII 字符，无损编码 32 位整数
-        uint u = (uint)v;
+        uint u = 0u;
+        unchecked { u = (uint)v; }
         NativeMemory.At<byte>(dst, (long)off) = (byte)(48 + (int)(u & 63u));
         NativeMemory.At<byte>(dst, (long)(off + 1)) = (byte)(48 + (int)((u >> 6) & 63u));
         NativeMemory.At<byte>(dst, (long)(off + 2)) = (byte)(48 + (int)((u >> 12) & 63u));

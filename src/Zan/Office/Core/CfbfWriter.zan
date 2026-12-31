@@ -42,16 +42,20 @@ internal class CfbfReader {
     }
 
     static int ReadI32(byte[] b, int off) {
-        return (b[off] & 255)
-            | ((b[off + 1] & 255) << 8)
-            | ((b[off + 2] & 255) << 16)
-            | ((b[off + 3] & 255) << 24);
+        unchecked {
+            return (b[off] & 255)
+                | ((b[off + 1] & 255) << 8)
+                | ((b[off + 2] & 255) << 16)
+                | ((b[off + 3] & 255) << 24);
+        }
     }
 
     static long ReadU64(byte[] b, int off) {
-        long lo = (long)(uint)CfbfReader.ReadI32(b, off);
-        long hi = (long)(uint)CfbfReader.ReadI32(b, off + 4);
-        return lo | (hi << 32);
+        unchecked {
+            long lo = (long)(uint)CfbfReader.ReadI32(b, off);
+            long hi = (long)(uint)CfbfReader.ReadI32(b, off + 4);
+            return lo | (hi << 32);
+        }
     }
 
     static string DecodeUtf16Name(byte[] b, int off, int byteLen) {

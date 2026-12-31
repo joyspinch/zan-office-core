@@ -242,7 +242,7 @@ internal static class StructuralRefShift {
         while (i < end && letters < 3) {
             int c = (int)NativeMemory.At<byte>(p, (long)i);
             int d = (c | 32) - 97;
-            if ((uint)d >= 26u) { break; }
+            if (d < 0 || d >= 26) { break; }
             colV = colV * 26 + d + 1;
             letters = letters + 1;
             i = i + 1;
@@ -256,7 +256,7 @@ internal static class StructuralRefShift {
         long rowV = 0;
         while (i < end) {
             int d = (int)NativeMemory.At<byte>(p, (long)i) - 48;
-            if ((uint)d >= 10u) { return false; }
+            if (d < 0 || d >= 10) { return false; }
             rowV = rowV * 10 + d;
             digits = digits + 1;
             i = i + 1;
